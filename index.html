@@ -672,6 +672,37 @@ body:has(#app:not(.hidden) #view.map-mode){overflow:hidden}
   .finder-mode .finder-heading-help,.finder-mode .finder-bottom{margin-top:4px}
   .finder-mode .finder-screen-note{display:none}
 }
+/* 모바일 지도는 검색과 필터만 남기고 지도를 화면 높이에 맞춘다. */
+.mobile-map-only{display:none}
+@media(min-width:721px){.map-spot-name{width:100%}}
+@media(max-width:720px){
+  #app:has(#view.map-mode)>.hdr,#view.map-mode .quick-filters,
+  #view.map-mode>.asset-actions,#view.map-mode>#tool-filters,#view.map-mode>#sel-bar,
+  #view.map-mode .map-caption,#view.map-mode .map-filter-text{display:none}
+  #view.map-mode .toolbar{display:block;margin:0 0 6px}
+  #view.map-mode .search-row{display:flex;gap:4px}
+  #view.map-mode .search{min-width:0;flex:1}
+  #view.map-mode .search-row>.btn{flex:none;min-height:40px;padding:4px 8px;white-space:nowrap}
+  #view.map-mode .mobile-map-only{display:inline-flex}
+  #view.map-mode .map-navigation .mobile-map-only{display:grid}
+  .map-workspace .map-result.map-result-list:not([hidden]){position:absolute;inset:0;z-index:23;flex:none}
+  .map-workspace:has(.map-result-list:not([hidden])) .map-box{min-height:0}
+  .map-spot-actions{display:flex;gap:4px;flex-shrink:0}
+  .map-spot-actions .btn{min-height:36px;white-space:nowrap}
+  .spot-list .map-spot-row{display:flex;align-items:center;gap:4px;min-width:0;background:#f6f7fa;border-radius:8px;padding:3px}
+  .spot-list .map-spot-row .map-spot-name{flex:1;min-width:0}
+  .spot-list .map-spot-name .badge{display:none}
+  .map-info-sheet:not([hidden]){display:block;position:absolute;z-index:24;bottom:0;left:0;right:0;overflow:auto;max-height:70%;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
+  .map-info-sheet h2{margin:0;font-size:15px}
+  .map-info-sheet .map-summary{margin:8px 0}
+  .map-info-sheet .map-legend{margin-bottom:0}
+  .map-info-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .map-layer-menu{position:absolute;top:0;right:calc(100% + 6px);z-index:8;padding:4px;background:#fff;border:1px solid var(--line);border-radius:8px;white-space:nowrap}
+  .map-layer-wrap{position:relative}
+  .map-layer-menu button[aria-pressed="true"]{border-color:var(--acc);color:var(--acc);font-weight:750}
+  .finder-mode .map-info-sheet,.finder-mode #map-info-toggle{display:none!important}
+}
+.map-info-sheet[hidden],.map-layer-menu[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -785,6 +816,8 @@ const ICONS = {
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
   file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13l4 4M12 13l-4 4"/>',
   x: '<path d="M18 6L6 18M6 6l12 12"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8v.1"/>',
   mapExpand: '<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>',
   mapCollapse: '<path d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6"/>',
   crosshair: '<circle cx="12" cy="12" r="9"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/>',
@@ -1308,7 +1341,7 @@ function renderAssets() {
   return `
   ${UI.mode === 'map' ? '' : cardsHTML()}
   <div class="toolbar">
-    <div class="search-row"><label class="search">${icon('search', 16)}<input id="q" placeholder="${UI.cat==='자재'?'품명·규격·관리번호·PO·PL 검색':'품목·위치·관리번호 검색'}" aria-label="자산 검색" value="${esc(UI.q)}" oninput="UI.q=this.value;refreshList()"></label><button class="btn mobile-only filter-toggle" onclick="openAssetFilters()" aria-label="필터 및 정렬">${icon('settings',16)} 필터</button></div>
+    <div class="search-row"><label class="search">${icon('search', 16)}<input id="q" placeholder="${UI.cat==='자재'?'품명·규격·관리번호·PO·PL 검색':'품목·위치·관리번호 검색'}" aria-label="자산 검색" value="${esc(UI.q)}" oninput="UI.q=this.value;refreshList()"></label><button class="btn mobile-only filter-toggle" onclick="openAssetFilters()" aria-label="필터 및 정렬">${icon('settings',16)} <span class="map-filter-text">필터</span></button>${UI.mode==='map'?'<button class="btn mobile-map-only" type="button" onclick="UI.mode=&quot;list&quot;;render()">목록</button>':''}</div>
     <div class="quick-filters">${sel('cat', '분류 전체', CATEGORIES)}${items.length ? sel('item', '품목 전체', items) : ''}${sel('loc', '위치 전체', DOC.locations)}</div>
   </div>
   <div class="asset-actions">
@@ -1327,18 +1360,30 @@ function renderAssets() {
   <div id="asset-list"></div>`;
 }
 function closeHeaderMenu() { $('header-more-menu').classList.remove('open'); document.querySelector('.header-more>button')?.setAttribute('aria-expanded', 'false'); }
+function assetFilterItems() {
+  const category = $('filter-category').value;
+  const items = category === '자재' ? [...new Set(DOC.assets.filter(isMaterial).map(a => a.item))]
+    : catalog()[category] || [];
+  const select = $('filter-item');
+  select.replaceChildren(...['전체', ...items].map(item => new Option(item === '전체' ? '품목 전체' : item, item)));
+  if (category === UI.cat) select.value = items.includes(UI.item) ? UI.item : '전체';
+}
 function openAssetFilters() {
   const options = (values, selected) => values.map(([v, text]) => `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(text)}</option>`).join('');
   openModal(`<div class="m-head"><h2>필터·정렬</h2><button class="icon-btn" onclick="closeModal()" aria-label="닫기">×</button></div><div class="m-body filter-fields">
-    <label>분류<select class="inp" id="filter-category">${options([['전체','분류 전체'], ...CATEGORIES.map(x=>[x,x])], UI.cat)}</select></label>
+    <label>분류<select class="inp" id="filter-category" onchange="assetFilterItems()">${options([['전체','분류 전체'], ...CATEGORIES.map(x=>[x,x])], UI.cat)}</select></label>
+    <label>품목<select class="inp" id="filter-item"></select></label>
     <label>위치<select class="inp" id="filter-location">${options([['전체','위치 전체'], ...DOC.locations.map(x=>[x,x])], UI.loc)}</select></label>
     <label>정렬<select class="inp" id="filter-sort">${options(SORTS, UI.sort.k)}</select></label>
     <label>순서<select class="inp" id="filter-direction"><option value="1" ${UI.sort.d===1?'selected':''}>오름차순</option><option value="-1" ${UI.sort.d===-1?'selected':''}>내림차순</option></select></label>
+    ${UI.mode==='map' && UI.filter!=='all'?'<button class="btn" type="button" onclick="closeModal();setFilter(&quot;all&quot;)">현황 필터 해제</button>':''}
+    ${UI.mode==='map' && UI.cat==='공기구'?toolFiltersHTML():''}
     </div><div class="m-foot"><button class="btn" onclick="closeModal()">취소</button><span class="sp"></span><button class="btn primary" onclick="applyAssetFilters()">적용</button></div>`);
+  assetFilterItems();
 }
 function applyAssetFilters() {
   const category = $('filter-category').value;
-  if (UI.cat !== category){UI.item='전체';UI.filter='all';if(category==='자재')UI.mode='list';} UI.cat = category; UI.loc = $('filter-location').value;
+  if (UI.cat !== category){UI.item='전체';UI.filter='all';if(category==='자재')UI.mode='list';} UI.cat = category; UI.item = $('filter-item').value; UI.loc = $('filter-location').value;
   UI.sort = { k: $('filter-sort').value, d: Number($('filter-direction').value) };
   lsSet('aam_sort', UI.sort); UI.sel.clear(); closeModal(); render();
 }
@@ -1762,6 +1807,8 @@ document.addEventListener('click', e => { if (!e.target.closest('.dd')) document
 
 /* ── 지도 (자산 화면의 [지도] 전환: 걸러진 자산만 표시) ── */
 let MAP = null, MAP_INFO = null, MAP_FOCUS = null;
+let MAIN_MAP_TYPE = 'satellite';
+const mobileMapLayout = () => matchMedia('(max-width:720px)').matches;
 let GM_P = null, HtmlOv = null;
 function loadGoogle() {
   if(!CONFIG.GOOGLE_MAPS_KEY?.trim())return Promise.reject(new Error('Google 지도 키가 필요합니다'));
@@ -1967,6 +2014,29 @@ function toggleExpandedMap(button) {
     drawPins();
   });
 }
+function toggleMapInfo() {
+  const sheet = $('map-info-sheet');
+  if (!sheet) return;
+  sheet.hidden = !sheet.hidden;
+  $('map-info-toggle').setAttribute('aria-expanded', String(!sheet.hidden));
+  (sheet.hidden ? $('map-info-toggle') : $('map-info-close')).focus({preventScroll:true});
+}
+function toggleMapLayers() {
+  const menu = $('map-layer-menu');
+  menu.hidden = !menu.hidden;
+  $('map-layer-toggle').setAttribute('aria-expanded', String(!menu.hidden));
+}
+function updateMapLayerButtons() {
+  document.querySelectorAll('#map-layer-menu [data-map-type]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.mapType === MAIN_MAP_TYPE));
+  });
+}
+function chooseMapLayer(type) {
+  if (!MAP) return;
+  MAP.setMapTypeId(type);
+  toggleMapLayers();
+  $('map-layer-toggle').focus({preventScroll:true});
+}
 async function initMainMap() {
   updateSelBar();
   const all = filteredAssets(), points=all.flatMap(a=>isMaterial(a)?materialZones(a).map((z,index)=>getAsset(a.id+'~zone~'+index)).filter(z=>Object.values(materialZones(a).find(p=>p.name===z.location).book).some(Boolean)):[a]),list=points.filter(hasCoord);
@@ -1976,12 +2046,24 @@ async function initMainMap() {
   const summary = waitingForAssets
     ? (dataLoadState === 'loading' ? '자산 위치를 불러오는 중…' : '자산 위치를 불러오지 못했어요')
     : `<b>지도 ${list.length}건</b><span>좌표 없음 ${points.length-list.length}위치</span><small>전체 ${all.length}건</small>`;
+  const legend = `<div class="legend map-legend">${STATUSES.map(s=>`<span class="${ST_KEY[s]}"><i></i>상태 ${s}</span>`).join('')}</div>`;
+  closeMapInfo();
   box.innerHTML = `<div class="map-workspace"><div class="map-box"><div id="kmap"></div>
     <div class="map-caption">
       <div class="map-summary" aria-live="polite">${summary}</div>
-      <div class="legend map-legend">${STATUSES.map(s=>`<span class="${ST_KEY[s]}"><i></i>상태 ${s}</span>`).join('')}</div>
+      ${legend}
     </div>
     <div class="map-navigation" aria-label="지도 조작">
+      <div class="map-control-row mobile-map-only">
+        <div class="map-layer-wrap">
+          <button class="btn map-icon-btn" id="map-layer-toggle" type="button" aria-label="지도 종류" title="지도 종류" aria-expanded="false" aria-controls="map-layer-menu" onclick="toggleMapLayers()">${icon('layers',18)}</button>
+          <div class="map-layer-menu" id="map-layer-menu" hidden>
+            <button class="btn sm" type="button" data-map-type="satellite" onclick="chooseMapLayer('satellite')">위성</button>
+            <button class="btn sm" type="button" data-map-type="roadmap" onclick="chooseMapLayer('roadmap')">일반 지도</button>
+          </div>
+        </div>
+        <button class="btn map-icon-btn" id="map-info-toggle" type="button" aria-label="지도 정보" title="지도 정보" aria-expanded="false" aria-controls="map-info-sheet" onclick="toggleMapInfo()">${icon('info',18)}</button>
+      </div>
       <div class="map-control-row">
         <button class="btn map-icon-btn" aria-label="지도 크게 보기" title="지도 크게 보기" aria-expanded="false" onclick="toggleExpandedMap(this)">${icon('mapExpand',18)}</button>
         <button class="btn map-icon-btn normal-map-control" onclick="mapRestoreInitial()" aria-label="처음 지도 위치로" title="처음 지도 위치로">↺</button>
@@ -2001,11 +2083,22 @@ async function initMainMap() {
         </div>
       </header>
       <div class="map-result-body" id="map-result-body"></div>
-    </aside></div>`;
+    </aside>
+    <section id="map-info-sheet" class="map-info-sheet" aria-labelledby="map-info-title" hidden>
+      <div class="map-info-head"><h2 id="map-info-title">지도 정보</h2><button id="map-info-close" class="btn sm" type="button" onclick="toggleMapInfo()">닫기</button></div>
+      <div class="map-summary">${summary}</div>${legend}
+    </section></div>`;
+  updateMapLayerButtons();
   const el = $('kmap');if(FINDER?.phase==='pending')FINDER.mount=el;
   try { await MAPX.load(); } catch (e) { if(FINDER?.mount===el)stopMyPosition();el.parentElement.insertAdjacentHTML('beforeend', mapFail()); return; }
   if (!document.body.contains(el)) return;
   MAP = MAPX.create(el, CONFIG.MAP_CENTER, 3);
+  MAP.setOptions({mapTypeControl: !mobileMapLayout(), mapTypeId: MAIN_MAP_TYPE});
+  MAP.addListener('maptypeid_changed', () => {
+    if (MAP !== ownMap) return;
+    MAIN_MAP_TYPE = ownMap.getMapTypeId();
+    updateMapLayerButtons();
+  });
   MAP_INFO = null; MAP_SELECTED = null;
   MAP_LIST = list;
   const ownMap = MAP;bindFinderMapControls(ownMap,el);
@@ -2018,6 +2111,12 @@ async function initMainMap() {
     if (MAP !== ownMap || !document.body.contains(el)) return; MAPX.relayout(MAP);
     if(FINDER?.phase==='pending'&&FINDER.mount===el){MAP_FOCUS=null;beginAssetFinder(FINDER,ownMap);}
     else if (MAP_FOCUS) { const f = MAP_FOCUS; MAP_FOCUS = null; mapSelect(f, 2); }
+    else if (mobileMapLayout() && UI.q.trim()) {
+      if (list.length) MAPX.fit(MAP, list);
+      const targets = new Map();
+      for (const point of list) if (!targets.has(point.baseId || point.id)) targets.set(point.baseId || point.id, point);
+      showMapSearch({items:sortList(all), targets, scroll:0, search:true});
+    }
     else if (list.length === 1) mapSelect(list[0].id, 2);                       // 1건이면 정보창 자동
     else if (list.length > 1) MAPX.fit(MAP, list);
     google.maps.event.addListenerOnce(ownMap,'idle',()=>rememberInitialMap(ownMap));
@@ -2037,6 +2136,7 @@ function closeMapInfo() {
   const { element } = MAP_INFO;
   MAP_INFO = null;
   element.hidden = true;
+  element.classList.remove('map-result-list');
   $('map-result-body').replaceChildren();
   resizeMapResults();
 }
@@ -2047,15 +2147,18 @@ function mapCard(title, html, spot = null, listing = false) {
   MAP_INFO = { element, group: spot?.group, spot };
   const wasHidden = element.hidden;
   element.hidden = false;
+  element.classList.toggle('map-result-list', listing);
   heading.textContent = title;
   $('map-result-back').hidden = !spot || listing;
   body.innerHTML = html;
   body.scrollTop = listing ? spot.scroll : 0;
-  heading.focus({preventScroll:true});
-  if (wasHidden) resizeMapResults();
+  if (document.activeElement !== $('q')) heading.focus({preventScroll:true});
+  if (wasHidden || mobileMapLayout()) resizeMapResults();
 }
 function backToMapSpot() {
-  if (MAP_INFO?.spot) mapSpot(MAP_INFO.spot.group, MAP_INFO.spot);
+  const spot = MAP_INFO?.spot;
+  if (spot?.search) showMapSearch(spot);
+  else if (spot) mapSpot(spot.group, spot);
 }
 function mapSelect(id, level, fromSpot = false) {
   const a = getAsset(id); if (!MAP || !a || !hasCoord(a)) return;
@@ -2071,10 +2174,26 @@ function mapSelect(id, level, fromSpot = false) {
   if (level && MAPX.level(MAP) > level) MAPX.setLevel(MAP, level);
   focusDistanceSelection(MAP, a); drawMapDistance();
 }
+function mapResultRows(items, targets) {
+  return `<div class="spot-list">${items.map(asset => {
+    const point = targets ? targets.get(asset.id) : asset;
+    const detail = point ? `mapSelect('${point.id}', undefined, true)` : `openAsset('${asset.id}')`;
+    return `<div class="map-spot-row">
+      <button class="map-spot-name" onclick="${detail}">${asset.thumb || asset.photo?.path ? `<img src="${asset.thumb || photoUrl(asset)}" alt="">` : '<span class="ph"></span>'}<span><b>${esc(asset.baseId || asset.id)}</b> ${esc(dispName(asset))}<small>${esc([point?.location || asset.location, shortModel(asset.model)].filter(Boolean).join(' · '))}</small></span>${stBadge(asset)}</button>
+      ${point ? `<div class="map-spot-actions mobile-map-only"><button class="btn sm" onclick="${detail}">위치 보기</button><button class="btn sm" onclick="${detail};startFindAsset('${point.id}')">찾기</button></div>` : '<small>좌표 미등록</small>'}
+    </div>`;
+  }).join('')}</div>`;
+}
+function showMapSearch(spot) {
+  MAP_SELECTED = null;
+  clearMapDistance();
+  mapCard(`검색 결과 ${spot.items.length}건`, spot.items.length ? mapResultRows(spot.items, spot.targets) : '<p class="hint">일치하는 자산이 없어요.</p>', spot, true);
+  drawPins();
+}
 function mapSpot(g, previous = null) {   // 같은 자리 여러 개 → 목록
   if(FINDER)stopMyPosition();MAP_SELECTED = null; clearMapDistance();
   const pos = MAPX.ll(g.p.lat, g.p.lng);
-  mapCard(`이 위치의 자산 ${g.items.length}건`, `<div class="spot-list">${g.items.map(a => `<button onclick="mapSelect('${a.id}', undefined, true)">${a.thumb || a.photo?.path ? `<img src="${a.thumb || photoUrl(a)}" alt="">` : '<span class="ph"></span>'}<span><b>${esc(a.id)}</b> ${esc(dispName(a))}<small>${esc(shortModel(a.model))}</small></span>${stBadge(a)}</button>`).join('')}</div>`, previous || { group:g, scroll:0 }, true);
+  mapCard(`이 위치의 자산 ${g.items.length}건`, mapResultRows(g.items), previous || { group:g, scroll:0 }, true);
   if (!previous) MAPX.panTo(MAP, pos);
   drawPins();
 }
@@ -2389,6 +2508,8 @@ function beginAssetFinder(s,map){
   if(FINDER!==s||!map||document.hidden)return;
   s.map=map;s.phase='tracking';MAP_SELECTED=s.id;
   $('view').classList.add('finder-mode');
+  if ($('map-info-sheet') && !$('map-info-sheet').hidden) toggleMapInfo();
+  if ($('map-layer-menu') && !$('map-layer-menu').hidden) toggleMapLayers();
   const panel=document.createElement('section');panel.id='finder-panel';panel.className='finder-panel';
   panel.innerHTML=`<div class="finder-head"><b>${esc(s.id)} · ${esc(getAsset(s.id)?.item)}</b></div><div class="finder-metrics"><strong id="finder-distance">위치 확인 중</strong><span id="finder-accuracy"></span></div><p id="finder-status" role="status" aria-live="polite">위치 권한을 허용해 주세요.</p><div class="finder-controls"><button class="btn sm primary" id="finder-auto" onclick="toggleFinderAuto()" title="내 위치와 비품이 함께 보이도록 화면을 조절합니다" aria-pressed="true">✓ 자동 맞춤</button><button class="btn sm" id="finder-sound" onclick="toggleFinderSound()" title="소리와 지원 기기의 진동을 함께 켜거나 끕니다" aria-pressed="${s.sound}">소리</button><button class="btn sm finder-end" id="finder-end" onclick="endAssetFinder()">찾기 종료</button></div><div class="finder-heading-help"><button class="btn sm finder-audio-blocked" id="finder-heading" onclick="toggleFinderHeading()" hidden>방향 허용</button><span id="finder-heading-status" role="status"></span></div><div class="finder-bottom"><details id="finder-audio-help"><summary>소리가 안 들리나요?</summary><div class="finder-audio-help"><button class="btn sm finder-off" id="finder-sound-test" aria-pressed="false" onclick="testFinderSound()">소리 시험</button>${finderHasVoice()?'<button class="btn sm finder-off" id="finder-voice-test" aria-pressed="false" onclick="testFinderVoice()">음성 시험</button>':''}<span id="finder-audio-status" role="status">미디어 음량·블루투스 출력을 확인하세요.</span></div></details><span class="finder-screen-note">화면을 켜 두고 이동하세요</span></div>`;
   const box=$('kmap')?.parentElement;if(!box){stopMyPosition();return;}
@@ -4003,8 +4124,8 @@ function startApp() {
   if (OPEN_SET) { OPEN_SET = false; setTimeout(openSettings, 400); }
 }
 window.addEventListener('hashchange', () => { render(); });
-window.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('modal').classList.contains('hidden')) closeModal(); else if (!$('drawer').classList.contains('hidden')) closeDrawer(); else if (FINDER) endAssetFinder(); else if (MAP_INFO) closeMapInfo(); else $('view').querySelector('.map-navigation button[aria-expanded="true"]')?.click(); } });
-let RESIZE_T; window.addEventListener('resize', () => { clearTimeout(RESIZE_T); RESIZE_T = setTimeout(() => { if ($('lab-sheets')) renderPrint(); if (MAP) { MAPX.relayout(MAP); drawPins(); } }, 150); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('modal').classList.contains('hidden')) closeModal(); else if (!$('drawer').classList.contains('hidden')) closeDrawer(); else if (FINDER) endAssetFinder(); else if ($('map-info-sheet')?.hidden === false) toggleMapInfo(); else if ($('map-layer-menu')?.hidden === false) toggleMapLayers(); else if (MAP_INFO) closeMapInfo(); else $('view').querySelector('.map-navigation button[aria-expanded="true"]')?.click(); } });
+let RESIZE_T; window.addEventListener('resize', () => { clearTimeout(RESIZE_T); RESIZE_T = setTimeout(() => { if ($('lab-sheets')) renderPrint(); if (MAP) { MAP.setOptions({mapTypeControl: !mobileMapLayout()}); MAPX.relayout(MAP); drawPins(); } }, 150); });
 
 /* 휴대폰 앱 설치 안내 (카카오톡으로 받은 링크 → 외부 브라우저 → 설치) */
 let INSTALL_EVT = null;
@@ -4037,7 +4158,7 @@ function showInstall() {
   box.innerHTML = h; box.classList.remove('hidden');
 }
 
-const BUILD = '2026-12-09d';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
+const BUILD = '2026-12-09e';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
 async function checkUpdate() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'reload' })).text();
