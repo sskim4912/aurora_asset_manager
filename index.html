@@ -618,6 +618,12 @@ body:has(#app:not(.hidden) #view.map-mode){overflow:hidden}
 .map-mode .map-navigation{position:absolute;top:10px;right:10px;z-index:6;display:grid;justify-items:end;gap:5px;margin:0;max-width:50%;pointer-events:none}
 .map-mode .map-navigation>*{pointer-events:auto}
 .map-mode .map-navigation .btn{min-height:34px;background:#fff;box-shadow:0 1px 4px #0002}
+.map-control-row{display:flex;align-items:center;gap:4px}
+.map-mode .map-navigation .map-icon-btn{width:38px;min-width:38px;min-height:36px;padding:0;display:grid;place-items:center;font-size:18px;line-height:1}
+.map-more{position:relative}
+.map-more summary{cursor:pointer;list-style:none}
+.map-more summary::-webkit-details-marker{display:none}
+.map-more .map-more-action{position:absolute;right:0;top:calc(100% + 5px);z-index:2;white-space:nowrap}
 .map-mode .map-location-tools{display:grid;justify-items:end;gap:4px;margin:0}
 .map-mode .map-location-tools[hidden],.map-mode .map-navigation [hidden]{display:none}
 .map-mode #my-position-status:not(:empty){background:#fff;padding:2px 5px;border-radius:4px;text-align:right;max-width:17ch}
@@ -636,21 +642,17 @@ body:has(#app:not(.hidden) #view.map-mode){overflow:hidden}
 .map-workspace{position:relative;display:flex;flex:1;min-width:0;min-height:220px;gap:8px}
 .map-workspace .map-box{min-width:0}
 .map-result{flex:0 0 clamp(280px,34%,440px);min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:var(--r);background:#fff;color:var(--text)}
-.map-result[hidden]{display:none}
+.map-result[hidden],.map-result [hidden]{display:none}
 .map-result-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--line)}
 .map-result-head h2{flex:1;margin:0;font-size:15px}
 .map-result-actions{display:flex;gap:4px;align-items:center}
 .map-result-body{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:8px 10px}
 .map-result-body .mc-row b{display:block;margin:4px 0}
 .map-result-body>.btn{width:100%;margin-top:6px}
-.map-result-full{position:absolute;inset:0;z-index:22}
 .cluster.selected{background:#a84807;outline:2px solid #fff;outline-offset:2px}
 @media(max-width:720px){
   .map-workspace{flex-direction:column;min-height:300px}
   .map-workspace:has(.map-result:not([hidden])) .map-box{min-height:210px}
-  .map-workspace:has(.map-result:not([hidden])) .map-navigation{grid-template-columns:repeat(2,auto)}
-  .map-workspace:has(.map-result:not([hidden])) .map-navigation>:first-child,
-  .map-workspace:has(.map-result:not([hidden])) .map-location-tools{grid-column:1/-1}
   .map-result{flex:0 0 43%;min-height:138px}
 }
 </style>
@@ -766,6 +768,8 @@ const ICONS = {
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
   file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13l4 4M12 13l-4 4"/>',
   x: '<path d="M18 6L6 18M6 6l12 12"/>',
+  mapExpand: '<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>',
+  mapCollapse: '<path d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6"/>',
   crosshair: '<circle cx="12" cy="12" r="9"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/>',
   printer: '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
   edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
@@ -1939,7 +1943,10 @@ const shortNo = id => String(id).split('~zone~')[0].replace(ID_PREFIX, '');
 function toggleExpandedMap(button) {
   const view = $('view');
   const expanded = view.classList.toggle('map-expanded');
-  button.textContent = expanded ? '지도 크게 보기 닫기' : '지도 크게 보기';
+  const label = expanded ? '지도 원래 크기로' : '지도 크게 보기';
+  button.innerHTML = icon(expanded ? 'mapCollapse' : 'mapExpand', 18);
+  button.title = label;
+  button.setAttribute('aria-label', label);
   button.setAttribute('aria-expanded', String(expanded));
   requestAnimationFrame(() => {
     if (!MAP) return;
@@ -1962,19 +1969,25 @@ async function initMainMap() {
       <div class="legend map-legend">${STATUSES.map(s=>`<span class="${ST_KEY[s]}"><i></i>상태 ${s}</span>`).join('')}</div>
     </div>
     <div class="map-navigation" aria-label="지도 조작">
-      <button class="btn" aria-expanded="false" onclick="toggleExpandedMap(this)">지도 크게 보기</button>
-      <button class="btn" onclick="mapZoomBy(1)" aria-label="지도 확대">＋</button>
-      <button class="btn" onclick="mapZoomBy(-1)" aria-label="지도 축소">－</button>
-      <button class="btn normal-map-control" onclick="mapShowAll()">전체 보기</button>
-      <button class="btn normal-map-control" onclick="mapRestoreInitial()">처음 화면으로</button>
-      <div class="map-location-tools"><button class="btn sm" id="show-my-position" onclick="showMyPosition()">내 위치 보기</button><span id="my-position-status">현재 위치는 저장하지 않아요</span><button class="link" id="stop-my-position" onclick="stopMyPosition()" hidden>끄기</button></div>
+      <div class="map-control-row">
+        <button class="btn map-icon-btn" aria-label="지도 크게 보기" title="지도 크게 보기" aria-expanded="false" onclick="toggleExpandedMap(this)">${icon('mapExpand',18)}</button>
+        <details class="map-more normal-map-control">
+          <summary class="btn map-icon-btn" aria-label="지도 더보기" title="지도 더보기">⋯</summary>
+          <button class="btn map-more-action" onclick="this.closest('details').open=false;mapRestoreInitial()">처음 화면으로</button>
+        </details>
+      </div>
+      <div class="map-control-row" aria-label="지도 확대 및 축소">
+        <button class="btn map-icon-btn" onclick="mapZoomBy(1)" aria-label="지도 확대" title="지도 확대">＋</button>
+        <button class="btn map-icon-btn" onclick="mapZoomBy(-1)" aria-label="지도 축소" title="지도 축소">－</button>
+      </div>
+      <button class="btn normal-map-control" onclick="mapShowAll()">전체 핀</button>
+      <div class="map-location-tools"><button class="btn map-icon-btn" id="show-my-position" aria-label="내 위치 보기" title="내 위치 보기" onclick="showMyPosition()">${icon('crosshair',18)}</button><span id="my-position-status" role="status"></span><button class="link" id="stop-my-position" onclick="stopMyPosition()" hidden>끄기</button></div>
     </div></div>
     <aside id="map-result" class="map-result" aria-labelledby="map-result-title" hidden>
       <header class="map-result-head">
         <h2 id="map-result-title" tabindex="-1"></h2>
         <div class="map-result-actions">
           <button class="btn sm" id="map-result-back" type="button" onclick="backToMapSpot()" hidden>← 목록</button>
-          <button class="btn sm" id="map-result-expand" type="button" aria-expanded="false" onclick="toggleMapResults(this)" hidden>목록 펼치기</button>
           <button class="btn sm" type="button" onclick="closeMapInfo()">닫기</button>
         </div>
       </header>
@@ -2015,14 +2028,7 @@ function closeMapInfo() {
   const { element } = MAP_INFO;
   MAP_INFO = null;
   element.hidden = true;
-  element.classList.remove('map-result-full');
   $('map-result-body').replaceChildren();
-  resizeMapResults();
-}
-function toggleMapResults(button, expanded = !$('map-result').classList.contains('map-result-full')) {
-  $('map-result').classList.toggle('map-result-full', expanded);
-  button.textContent = expanded ? '지도와 함께 보기' : '목록 펼치기';
-  button.setAttribute('aria-expanded', String(expanded));
   resizeMapResults();
 }
 function mapCard(title, html, spot = null, listing = false) {
@@ -2034,10 +2040,6 @@ function mapCard(title, html, spot = null, listing = false) {
   element.hidden = false;
   heading.textContent = title;
   $('map-result-back').hidden = !spot || listing;
-  const expand = $('map-result-expand');
-  expand.hidden = !listing;
-  const expanded = listing && !!spot?.expanded;
-  if (element.classList.contains('map-result-full') !== expanded) toggleMapResults(expand, expanded);
   body.innerHTML = html;
   body.scrollTop = listing ? spot.scroll : 0;
   heading.focus({preventScroll:true});
@@ -2052,7 +2054,6 @@ function mapSelect(id, level, fromSpot = false) {
   const spot = fromSpot ? MAP_INFO?.spot : null;
   if (spot) {
     spot.scroll = $('map-result-body').scrollTop;
-    spot.expanded = $('map-result').classList.contains('map-result-full');
   }
   mapCard('선택한 비품', `<div class="mc-row">${a.thumb || a.photo?.path ? `<img src="${a.thumb || photoUrl(a)}" class="mc-img" alt="">` : ''}<div style="min-width:0;flex:1">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span class="mono" style="color:var(--sub);font-size:12px">${a.id}</span>${stBadge(a)}</div>
@@ -2064,7 +2065,7 @@ function mapSelect(id, level, fromSpot = false) {
 function mapSpot(g, previous = null) {   // 같은 자리 여러 개 → 목록
   if(FINDER)stopMyPosition();MAP_SELECTED = null; clearMapDistance();
   const pos = MAPX.ll(g.p.lat, g.p.lng);
-  mapCard(`이 위치의 자산 ${g.items.length}건`, `<div class="spot-list">${g.items.map(a => `<button onclick="mapSelect('${a.id}', undefined, true)">${a.thumb || a.photo?.path ? `<img src="${a.thumb || photoUrl(a)}" alt="">` : '<span class="ph"></span>'}<span><b>${esc(a.id)}</b> ${esc(dispName(a))}<small>${esc(shortModel(a.model))}</small></span>${stBadge(a)}</button>`).join('')}</div>`, previous || { group:g, scroll:0, expanded:false }, true);
+  mapCard(`이 위치의 자산 ${g.items.length}건`, `<div class="spot-list">${g.items.map(a => `<button onclick="mapSelect('${a.id}', undefined, true)">${a.thumb || a.photo?.path ? `<img src="${a.thumb || photoUrl(a)}" alt="">` : '<span class="ph"></span>'}<span><b>${esc(a.id)}</b> ${esc(dispName(a))}<small>${esc(shortModel(a.model))}</small></span>${stBadge(a)}</button>`).join('')}</div>`, previous || { group:g, scroll:0 }, true);
   if (!previous) MAPX.panTo(MAP, pos);
   drawPins();
 }
@@ -2138,7 +2139,7 @@ function updateMyPosition(position, map) {
   }
   const hint = $('my-position-status'); if (hint) hint.textContent = `내 위치 정확도 ±${formatMapDistance(c.accuracy)}`;
   const stop = $('stop-my-position'); if (stop) stop.hidden = false;
-  const button = $('show-my-position'); if (button) { button.disabled = false; button.textContent = '내 위치로'; }
+  const button = $('show-my-position'); if (button) { button.disabled = false; button.title = '내 위치로'; button.setAttribute('aria-label', button.title); }
   drawMapDistance();if(FINDER)finderTick(FINDER,true);return true;
 }
 function stopMyPosition(keepFinder=false) {
@@ -2147,8 +2148,9 @@ function stopMyPosition(keepFinder=false) {
   clearInterval(MY_POSITION_TIMER); MY_POSITION_TIMER = null; MY_WATCH = null; MY_POSITION = null;
   if (MY_DOT) { if (MY_DOT.remove) MY_DOT.remove(); else MY_DOT.setMap(null); } MY_DOT = null;
   if (MY_ACCURACY) MY_ACCURACY.setMap(null); MY_ACCURACY = null; clearMapDistance();
-  if ($('my-position-status')) $('my-position-status').textContent = '현재 위치는 저장하지 않아요';
-  if ($('show-my-position')) { $('show-my-position').disabled = false; $('show-my-position').textContent = '내 위치 보기'; }
+  if ($('my-position-status')) $('my-position-status').textContent = '';
+  const button = $('show-my-position');
+  if (button) { button.disabled = false; button.title = '내 위치 보기'; button.setAttribute('aria-label', button.title); }
   if ($('stop-my-position')) $('stop-my-position').hidden = true;
   if ($('asset-distance')) $('asset-distance').textContent = '내 위치를 켜면 직선거리를 볼 수 있어요';
 }
@@ -2158,6 +2160,7 @@ function showMyPosition(forFind=false) {
   if (!navigator.geolocation) return toast('이 브라우저는 현재 위치를 지원하지 않아요', 'warn');
   stopMyPosition(forFind); const map = MAP, run = MY_LOCATION_RUN;
   $('show-my-position').disabled = true; $('my-position-status').textContent = '내 위치 확인 중…';
+  if (!forFind) toast('현재 위치는 저장하지 않아요');
   let first = true;
   try { MY_WATCH = navigator.geolocation.watchPosition(position => {
     if (MAP !== map || run !== MY_LOCATION_RUN) return;
@@ -3982,7 +3985,7 @@ function showInstall() {
   box.innerHTML = h; box.classList.remove('hidden');
 }
 
-const BUILD = '2026-12-09b';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
+const BUILD = '2026-12-09c';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
 async function checkUpdate() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'reload' })).text();
