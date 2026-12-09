@@ -620,10 +620,6 @@ body:has(#app:not(.hidden) #view.map-mode){overflow:hidden}
 .map-mode .map-navigation .btn{min-height:34px;background:#fff;box-shadow:0 1px 4px #0002}
 .map-control-row{display:flex;align-items:center;gap:4px}
 .map-mode .map-navigation .map-icon-btn{width:38px;min-width:38px;min-height:36px;padding:0;display:grid;place-items:center;font-size:18px;line-height:1}
-.map-more{position:relative}
-.map-more summary{cursor:pointer;list-style:none}
-.map-more summary::-webkit-details-marker{display:none}
-.map-more .map-more-action{position:absolute;right:0;top:calc(100% + 5px);z-index:2;white-space:nowrap}
 .map-mode .map-location-tools{display:grid;justify-items:end;gap:4px;margin:0}
 .map-mode .map-location-tools[hidden],.map-mode .map-navigation [hidden]{display:none}
 .map-mode #my-position-status:not(:empty){background:#fff;padding:2px 5px;border-radius:4px;text-align:right;max-width:17ch}
@@ -654,6 +650,27 @@ body:has(#app:not(.hidden) #view.map-mode){overflow:hidden}
   .map-workspace{flex-direction:column;min-height:300px}
   .map-workspace:has(.map-result:not([hidden])) .map-box{min-height:210px}
   .map-result{flex:0 0 43%;min-height:138px}
+}
+/* 찾는 동안 같은 지도를 사용하고 관리 메뉴만 접는다. */
+#app:has(#view.finder-mode)>.hdr,#view.finder-mode>:not(#asset-list),
+.finder-mode .map-caption,.finder-mode .map-result,.finder-mode .distance-badge,
+.finder-mode .map-navigation button[aria-expanded]{display:none}
+#view.finder-mode{padding:6px 8px max(6px,env(safe-area-inset-bottom))}
+.finder-mode #asset-list{min-height:0}
+.finder-mode .map-workspace{min-height:0}
+.finder-mode .map-box{min-height:0}
+.finder-mode .finder-panel{flex:0 0 clamp(220px,24%,300px);margin:0;padding:14px;min-height:0;overflow:auto;overscroll-behavior:contain}
+.finder-mode .finder-panel .finder-controls{grid-template-columns:1fr}
+.finder-mode .finder-metrics strong{font-size:22px}
+.finder-titlebar{font-size:14px;font-weight:750;padding:4px 4px 7px;flex:none}
+@media(max-width:720px){
+  .finder-mode .finder-panel{flex:0 0 auto;max-height:43%;padding:7px 9px}
+  .finder-mode .finder-panel .finder-controls{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .finder-mode .finder-metrics strong{font-size:16px}
+  .finder-mode .finder-panel #finder-status{font-size:11px;margin:3px 0}
+  .finder-mode .finder-metrics{margin-top:2px}
+  .finder-mode .finder-heading-help,.finder-mode .finder-bottom{margin-top:4px}
+  .finder-mode .finder-screen-note{display:none}
 }
 </style>
 </head>
@@ -1834,7 +1851,7 @@ function resetMapPins() {
 }
 function mapGroups(map) {
   const selected = MAP_LIST.find(a => a.id === MAP_SELECTED);
-  const rest = MAP_LIST.filter(a => a.id !== MAP_SELECTED), big = [];
+  const rest = FINDER?.phase === 'tracking' ? [] : MAP_LIST.filter(a => a.id !== MAP_SELECTED), big = [];
   const radius = MAPX.level(map) > LABEL_LEVEL + 1 ? 44 : 28;
   for (const g of spotGroups(rest)) {
     const p = MAPX.px(map, g.p);
@@ -1921,10 +1938,6 @@ function mapZoomBy(delta) {
   if(!MAP)return;pauseFinderView();
   MAP.setZoom(Math.max(3,Math.min(20,MAP.getZoom()+delta)));
 }
-function mapShowAll() {
-  if(!MAP||!MAP_LIST.length)return toast('표시할 좌표가 없어요','warn');
-  if(FINDER)stopMyPosition();closeMapInfo();MAP_SELECTED=null;clearMapDistance();MAPX.fit(MAP,MAP_LIST);drawPins();
-}
 function mapRestoreInitial() {
   if(!MAP||!MAP_INITIAL_VIEW)return;
   if(FINDER)stopMyPosition();closeMapInfo();MAP_SELECTED=null;clearMapDistance();
@@ -1971,16 +1984,12 @@ async function initMainMap() {
     <div class="map-navigation" aria-label="지도 조작">
       <div class="map-control-row">
         <button class="btn map-icon-btn" aria-label="지도 크게 보기" title="지도 크게 보기" aria-expanded="false" onclick="toggleExpandedMap(this)">${icon('mapExpand',18)}</button>
-        <details class="map-more normal-map-control">
-          <summary class="btn map-icon-btn" aria-label="지도 더보기" title="지도 더보기">⋯</summary>
-          <button class="btn map-more-action" onclick="this.closest('details').open=false;mapRestoreInitial()">처음 화면으로</button>
-        </details>
+        <button class="btn map-icon-btn normal-map-control" onclick="mapRestoreInitial()" aria-label="처음 지도 위치로" title="처음 지도 위치로">↺</button>
       </div>
       <div class="map-control-row" aria-label="지도 확대 및 축소">
         <button class="btn map-icon-btn" onclick="mapZoomBy(1)" aria-label="지도 확대" title="지도 확대">＋</button>
         <button class="btn map-icon-btn" onclick="mapZoomBy(-1)" aria-label="지도 축소" title="지도 축소">－</button>
       </div>
-      <button class="btn normal-map-control" onclick="mapShowAll()">전체 핀</button>
       <div class="map-location-tools"><button class="btn map-icon-btn" id="show-my-position" aria-label="내 위치 보기" title="내 위치 보기" onclick="showMyPosition()">${icon('crosshair',18)}</button><span id="my-position-status" role="status"></span><button class="link" id="stop-my-position" onclick="stopMyPosition()" hidden>끄기</button></div>
     </div></div>
     <aside id="map-result" class="map-result" aria-labelledby="map-result-title" hidden>
@@ -2004,7 +2013,7 @@ async function initMainMap() {
   const labelToggle=()=>{if(drawFrame)return;drawFrame=requestAnimationFrame(()=>{drawFrame=0;if(MAP!==ownMap||!document.body.contains(el))return;drawPins();el.classList.remove('map-zooming');});};
   MAP.addListener('idle',labelToggle);
   MAPX.on(MAP,'zoom',()=>{if(MAP===ownMap)el.classList.add('map-zooming');});
-  MAPX.on(MAP, 'click', p => { if (MOVE && p) setMapDestination(p); else closeMapInfo(); });
+  MAPX.on(MAP, 'click', p => { if (MOVE && p) setMapDestination(p); else if (!FINDER) closeMapInfo(); });
   setTimeout(() => {
     if (MAP !== ownMap || !document.body.contains(el)) return; MAPX.relayout(MAP);
     if(FINDER?.phase==='pending'&&FINDER.mount===el){MAP_FOCUS=null;beginAssetFinder(FINDER,ownMap);}
@@ -2120,6 +2129,7 @@ function drawMapDistance() {
     DISTANCE_LINES.push(new google.maps.Polyline({ map: MAP, path, geodesic: true, strokeColor: '#fff', strokeOpacity: .9, strokeWeight: 5, clickable: false, zIndex: 3 }));
     DISTANCE_LINES.push(new google.maps.Polyline({ map: MAP, path, geodesic: true, strokeOpacity: 0, clickable: false, zIndex: 4, icons: [{ icon: { path: 'M 0,-1 0,1', strokeColor: '#1677ff', strokeOpacity: 1, strokeWeight: 3, scale: 2 }, offset: '0', repeat: '12px' }] }));
   }
+  if (FINDER) return; // 찾기 패널에서 직선거리를 한 번만 표시한다.
   const badge = document.createElement('div'); badge.className = 'distance-badge'+(arrived?' finder-arrival-badge':''); badge.textContent = label; badge.title = accuracy + ' · 직선거리';
   const middle = distanceMidpoint(MY_POSITION, target);
   DISTANCE_BADGE = MAPX.overlay(MAP, MAPX.ll(middle.lat, middle.lng), badge, .5, 6);
@@ -2293,10 +2303,30 @@ function clearAssetFinder(){
   try{if(navigator.audioSession&&s.previousAudioSession)navigator.audioSession.type=s.previousAudioSession;}catch{}
   if(s.wake)try{Promise.resolve(s.wake.release()).catch(()=>{});}catch{}
   if(s.map)s.map.setOptions({maxZoom:20});
-  $('finder-panel')?.remove();document.querySelector('.map-location-tools')?.removeAttribute('hidden');
+  $('finder-panel')?.remove();$('finder-titlebar')?.remove();$('view').classList.remove('finder-mode');
+  document.querySelector('.map-location-tools')?.removeAttribute('hidden');
   document.querySelectorAll('.normal-map-control').forEach(el=>el.hidden=false);
+  if (s.map && s.map === MAP && s.returnView.map === MAP) {
+    MAP_SELECTED = s.returnView.selected;
+    MAP.setCenter(s.returnView.center);
+    MAP.setZoom(s.returnView.zoom);
+    $('view').scrollTop = s.returnView.viewScroll;
+  } else if (s.map && s.map === MAP) MAP_SELECTED = null;
+  if (s.map) resizeMapResults();
 }
-function endAssetFinder(){stopMyPosition();toast('비품 찾기를 종료했습니다');}
+function endAssetFinder() {
+  const previous = FINDER?.returnView;
+  if (!previous) return;
+  stopMyPosition();
+  if (previous.ui) {
+    Object.assign(UI, previous.ui);
+    render();
+    window.scrollTo(0, previous.pageScroll);
+  }
+  if (previous.drawer) openAsset(previous.drawer);
+  else if (MAP_INFO) $('map-result-title')?.focus({preventScroll:true});
+  toast('비품 찾기를 종료했습니다');
+}
 function pauseFinderView(){if(FINDER){FINDER.auto=false;if(FINDER.map)FINDER.map.setOptions({maxZoom:20});updateFinderControls(FINDER);}}
 function resumeFinderView(){const s=FINDER;if(!s)return;s.auto=true;s.lastFit=0;updateFinderControls(s);fitFinderView(s,true);}
 function toggleFinderAuto(){if(FINDER?.auto)pauseFinderView();else resumeFinderView();}
@@ -2334,29 +2364,51 @@ function startFindAsset(id){
   if(!navigator.geolocation){toast('이 브라우저는 위치 확인을 지원하지 않습니다','warn');return;}
   if(document.hidden)return;
   stopMyPosition();
+  const sameMap = MAP && UI.mode === 'map' && $('kmap') && MAP_LIST.some(a => a.id === id);
+  const returnView = {
+    map: sameMap ? MAP : null,
+    center: sameMap ? MAP.getCenter() : null,
+    zoom: sameMap ? MAP.getZoom() : null,
+    selected: MAP_SELECTED,
+    viewScroll: $('view').scrollTop,
+    pageScroll: window.scrollY,
+    ui: sameMap ? null : {...UI, sel:new Set(UI.sel)},
+    drawer: DRAWER?.mode === 'detail' ? DRAWER.id : null
+  };
   const Audio=window.AudioContext||window.webkitAudioContext;let audio=null,media=null,mediaURL=null;
   const previousAudioSession=navigator.audioSession?.type;finderPlaybackSession();
   try{if(Audio)audio=new Audio();if(IS_IOS){mediaURL=finderWavURL();media=new window.Audio(mediaURL);media.preload='auto';media.playsInline=true;media.volume=1;}}catch{}
-  const s={id,target:{lat:+a.lat,lng:+a.lng},phase:'pending',navigation:true,map:null,audio,media,mediaURL,previousAudioSession,mediaReady:false,audioTimers:new Set(),tones:new Set(),sound:!!(audio||media),canVibrate:!IS_IOS&&typeof navigator.vibrate==='function',vibration:!IS_IOS&&typeof navigator.vibrate==='function',auto:true,readings:[],nearCount:0,nearSince:0,arrived:false,band:null,lastPulse:0,lastFit:0,lastFix:0};
+  const s={id,returnView,target:{lat:+a.lat,lng:+a.lng},phase:'pending',navigation:true,map:null,audio,media,mediaURL,previousAudioSession,mediaReady:false,audioTimers:new Set(),tones:new Set(),sound:!!(audio||media),canVibrate:!IS_IOS&&typeof navigator.vibrate==='function',vibration:!IS_IOS&&typeof navigator.vibrate==='function',auto:true,readings:[],nearCount:0,nearSince:0,arrived:false,band:null,lastPulse:0,lastFit:0,lastFix:0};
   FINDER=s;
   if(media)media.onerror=()=>finderAudioFailure(s);if(audio)audio.onstatechange=()=>{if(FINDER===s){updateFinderControls(s);if(audio.state!=='running'&&s.sound&&!finderVoiceActive(s))finderAudioStatus('소리가 중단됐습니다. 소리 시험을 눌러주세요.',true);}};
   s.soundTestUntil=Date.now()+700;activateFinderSound(s);if(finderHasVoice())speakFinderVoice(s,'unlock');toggleFinderHeading();
-  if(MAP&&UI.mode==='map'&&$('kmap')&&MAP_LIST.some(a=>a.id===id)){closeDrawer();beginAssetFinder(s,MAP);}
+  if(sameMap){closeDrawer();beginAssetFinder(s,MAP);}
   else showOnMap(id);
 }
 function beginAssetFinder(s,map){
   if(FINDER!==s||!map||document.hidden)return;
-  s.map=map;s.phase='tracking';MAP_SELECTED=s.id;closeMapInfo();drawPins();
+  s.map=map;s.phase='tracking';MAP_SELECTED=s.id;
+  $('view').classList.add('finder-mode');
   const panel=document.createElement('section');panel.id='finder-panel';panel.className='finder-panel';
   panel.innerHTML=`<div class="finder-head"><b>${esc(s.id)} · ${esc(getAsset(s.id)?.item)}</b></div><div class="finder-metrics"><strong id="finder-distance">위치 확인 중</strong><span id="finder-accuracy"></span></div><p id="finder-status" role="status" aria-live="polite">위치 권한을 허용해 주세요.</p><div class="finder-controls"><button class="btn sm primary" id="finder-auto" onclick="toggleFinderAuto()" title="내 위치와 비품이 함께 보이도록 화면을 조절합니다" aria-pressed="true">✓ 자동 맞춤</button><button class="btn sm" id="finder-sound" onclick="toggleFinderSound()" title="소리와 지원 기기의 진동을 함께 켜거나 끕니다" aria-pressed="${s.sound}">소리</button><button class="btn sm finder-end" id="finder-end" onclick="endAssetFinder()">찾기 종료</button></div><div class="finder-heading-help"><button class="btn sm finder-audio-blocked" id="finder-heading" onclick="toggleFinderHeading()" hidden>방향 허용</button><span id="finder-heading-status" role="status"></span></div><div class="finder-bottom"><details id="finder-audio-help"><summary>소리가 안 들리나요?</summary><div class="finder-audio-help"><button class="btn sm finder-off" id="finder-sound-test" aria-pressed="false" onclick="testFinderSound()">소리 시험</button>${finderHasVoice()?'<button class="btn sm finder-off" id="finder-voice-test" aria-pressed="false" onclick="testFinderVoice()">음성 시험</button>':''}<span id="finder-audio-status" role="status">미디어 음량·블루투스 출력을 확인하세요.</span></div></details><span class="finder-screen-note">화면을 켜 두고 이동하세요</span></div>`;
   const box=$('kmap')?.parentElement;if(!box){stopMyPosition();return;}
-  box.closest('.map-workspace').before(panel);document.querySelector('.map-location-tools')?.setAttribute('hidden','');document.querySelectorAll('.normal-map-control').forEach(el=>el.hidden=true);
+  const workspace = box.closest('.map-workspace');
+  const title = document.createElement('div');
+  title.id = 'finder-titlebar';
+  title.className = 'finder-titlebar';
+  title.textContent = '비품 찾기';
+  workspace.before(title);
+  workspace.append(panel);
+  document.querySelector('.map-location-tools')?.setAttribute('hidden','');
+  document.querySelectorAll('.normal-map-control').forEach(el=>el.hidden=true);
+  resizeMapResults();
   finderHeadingButton(s);updateFinderControls(s);if(s.audioMessage)finderAudioStatus(s.audioMessage,s.audioHelpError);if(s.audioError)finderAudioStatus('소리 재생을 시작하지 못했습니다. 소리 시험을 눌러주세요.',true);
   if(s.headingEnabled)map.setOptions({heading:0,tilt:0,rotateControl:false,headingInteractionEnabled:false,tiltInteractionEnabled:false});
   showMyPosition(true);
   if(FINDER!==s)return;s.timer=setInterval(()=>finderTick(s,false),250);
   if(navigator.wakeLock?.request)navigator.wakeLock.request('screen').then(lock=>{if(FINDER===s)s.wake=lock;else lock.release().catch(()=>{});}).catch(()=>{});
-  panel.scrollIntoView({block:'start',behavior:'smooth'});
+  $('view').scrollTop = 0;
+  $('finder-end').focus({preventScroll:true});
 }
 // 찾기를 시작하면 방향 권한도 요청합니다. 방향과 위치는 저장하지 않습니다.
 function finderHeadingButton(s){
@@ -3951,7 +4003,7 @@ function startApp() {
   if (OPEN_SET) { OPEN_SET = false; setTimeout(openSettings, 400); }
 }
 window.addEventListener('hashchange', () => { render(); });
-window.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('modal').classList.contains('hidden')) closeModal(); else if (!$('drawer').classList.contains('hidden')) closeDrawer(); else if (MAP_INFO) closeMapInfo(); else $('view').querySelector('.map-navigation button[aria-expanded="true"]')?.click(); } });
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('modal').classList.contains('hidden')) closeModal(); else if (!$('drawer').classList.contains('hidden')) closeDrawer(); else if (FINDER) endAssetFinder(); else if (MAP_INFO) closeMapInfo(); else $('view').querySelector('.map-navigation button[aria-expanded="true"]')?.click(); } });
 let RESIZE_T; window.addEventListener('resize', () => { clearTimeout(RESIZE_T); RESIZE_T = setTimeout(() => { if ($('lab-sheets')) renderPrint(); if (MAP) { MAPX.relayout(MAP); drawPins(); } }, 150); });
 
 /* 휴대폰 앱 설치 안내 (카카오톡으로 받은 링크 → 외부 브라우저 → 설치) */
@@ -3985,7 +4037,7 @@ function showInstall() {
   box.innerHTML = h; box.classList.remove('hidden');
 }
 
-const BUILD = '2026-12-09c';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
+const BUILD = '2026-12-09d';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
 async function checkUpdate() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'reload' })).text();
