@@ -410,19 +410,13 @@ details[open].more summary::before{transform:rotate(90deg)}
 .pin b{color:#fff;font-size:10px;line-height:1}
 .mc-row{display:flex;gap:10px;align-items:flex-start}
 .mc-img{width:52px;height:52px;border-radius:8px;object-fit:cover;flex:none}
-.spot-list{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
+.spot-list{display:flex;flex-direction:column;gap:4px}
 .spot-list button{display:flex;gap:8px;align-items:center;border:0;background:#f6f7fa;border-radius:9px;padding:6px 8px;text-align:left;font-size:12.5px}
 .spot-list button:hover{background:var(--acc-bg)}
 .spot-list img,.spot-list .ph{width:32px;height:32px;border-radius:6px;object-fit:cover;flex:none;background:#e6e9ef}
-.spot-list span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.spot-list small{display:block;color:var(--sub);overflow:hidden;text-overflow:ellipsis}.spot-list .badge{flex:none}
+.spot-list span{flex:1;min-width:0;overflow-wrap:anywhere}.spot-list small{display:block;color:var(--sub);overflow:hidden;text-overflow:ellipsis}.spot-list .badge{flex:none}
 .pin{width:20px;height:20px;display:grid;place-items:center;border-radius:50%;border:3px solid #fff;background:var(--c);box-shadow:0 1px 5px rgba(0,0,0,.4);padding:0}
 .pin.big{width:26px;height:26px}
-.mapcard{background:#fff;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.2);padding:12px 14px;min-width:210px;max-width:260px;font-size:13px;position:relative;transform:translateY(-18px)}
-.mapcard::after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#fff}
-.mapcard b{display:block;font-size:14px;margin:4px 0 2px;white-space:normal}
-.mapcard .btn{margin-top:10px;width:100%}
-
-
 .map-label-layer{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}
 .map-label-layer svg{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
 .map-name{position:absolute;pointer-events:auto;background:#fff;color:#16283e;border:1px solid #cbd5e1;border-radius:7px;padding:4px 7px;font-size:12px;line-height:20px;font-weight:700;white-space:nowrap;max-width:210px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 5px #0003;cursor:pointer}
@@ -431,7 +425,7 @@ details[open].more summary::before{transform:rotate(90deg)}
 .move-bar .move-description{flex:1;min-width:160px}.move-bar small{display:block;color:#526276}.move-bar button{min-height:40px}
 .toast.undo-toast{pointer-events:auto;display:flex;gap:12px;align-items:center;max-width:95vw}.undo-toast button{background:#fff;color:#0a5eb0;border:0;border-radius:6px;padding:7px 10px;font-weight:700;white-space:nowrap}
 .coord-history{display:block!important}.coord-history small{display:block;font-size:11px;color:var(--sub);overflow-wrap:anywhere}.coord-history .link{display:block;margin-top:5px}
-@media(max-width:640px){.mapcard{max-width:240px;min-width:190px}.spot-list{max-height:180px}.mapcard.map-sheet{position:absolute;bottom:12px;left:8px;right:8px;max-width:none;min-width:0;transform:none;z-index:30;max-height:65%;overflow:auto}.mapcard.map-sheet::after{display:none}.map-name{max-width:175px;font-size:11px}}
+@media(max-width:640px){.map-name{max-width:175px;font-size:11px}}
 
 .map-location-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-2px 0 9px;font-size:12px;color:var(--sub)}
 .distance-badge{background:#fff;color:#075cb4;border:1px solid #b8cce7;border-radius:8px;padding:5px 9px;font-size:12px;font-weight:800;white-space:nowrap;box-shadow:0 2px 7px #0004;pointer-events:none;max-width:240px;white-space:normal;text-align:center}
@@ -621,10 +615,6 @@ body:has(#app:not(.hidden) #view.map-mode){overflow:hidden}
 .map-mode>*{flex-shrink:0}
 .map-mode #asset-list{display:flex;flex:1;min-height:220px;flex-direction:column}
 .map-mode .map-box{flex:1;min-height:220px;height:auto}
-.map-overview{margin:0 0 8px}
-.map-overview>summary{display:inline-flex;cursor:pointer;list-style:none}
-.map-overview>summary::-webkit-details-marker{display:none}
-.map-overview[open] .stats{margin-top:8px}
 .map-mode .map-navigation{position:absolute;top:10px;right:10px;z-index:6;display:grid;justify-items:end;gap:5px;margin:0;max-width:50%;pointer-events:none}
 .map-mode .map-navigation>*{pointer-events:auto}
 .map-mode .map-navigation .btn{min-height:34px;background:#fff;box-shadow:0 1px 4px #0002}
@@ -641,6 +631,27 @@ body:has(#app:not(.hidden) #view.map-mode){overflow:hidden}
   .map-mode .map-navigation{top:6px;right:6px}
   .map-mode .map-navigation .btn{height:auto;min-height:32px}
   .map-caption{max-width:52%;left:6px}
+}
+/* 선택한 비품은 지도와 같은 화면의 독립 패널에 표시한다. */
+.map-workspace{position:relative;display:flex;flex:1;min-width:0;min-height:220px;gap:8px}
+.map-workspace .map-box{min-width:0}
+.map-result{flex:0 0 clamp(280px,34%,440px);min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:var(--r);background:#fff;color:var(--text)}
+.map-result[hidden]{display:none}
+.map-result-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--line)}
+.map-result-head h2{flex:1;margin:0;font-size:15px}
+.map-result-actions{display:flex;gap:4px;align-items:center}
+.map-result-body{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:8px 10px}
+.map-result-body .mc-row b{display:block;margin:4px 0}
+.map-result-body>.btn{width:100%;margin-top:6px}
+.map-result-full{position:absolute;inset:0;z-index:22}
+.cluster.selected{background:#a84807;outline:2px solid #fff;outline-offset:2px}
+@media(max-width:720px){
+  .map-workspace{flex-direction:column;min-height:300px}
+  .map-workspace:has(.map-result:not([hidden])) .map-box{min-height:210px}
+  .map-workspace:has(.map-result:not([hidden])) .map-navigation{grid-template-columns:repeat(2,auto)}
+  .map-workspace:has(.map-result:not([hidden])) .map-navigation>:first-child,
+  .map-workspace:has(.map-result:not([hidden])) .map-location-tools{grid-column:1/-1}
+  .map-result{flex:0 0 43%;min-height:138px}
 }
 </style>
 </head>
@@ -1274,7 +1285,7 @@ function renderAssets() {
   const sel = (key, all, list) => `<select class="sel" onchange="UI.${key}=this.value;${key === 'cat' ? "UI.item='전체';UI.filter='all';UI.sel.clear();if(UI.cat==='자재')UI.mode='list';render()" : 'refreshList()'}">${['전체', ...list].map(k => `<option ${UI[key] === k ? 'selected' : ''} value="${esc(k)}">${k === '전체' ? all : esc(k)}</option>`).join('')}</select>`;
   const fk = FILTER_KO[UI.filter];
   return `
-  ${UI.mode === 'map' ? `<details class="map-overview"><summary class="btn">요약 보기 ${icon('down',14)}</summary>${cardsHTML()}</details>` : cardsHTML()}
+  ${UI.mode === 'map' ? '' : cardsHTML()}
   <div class="toolbar">
     <div class="search-row"><label class="search">${icon('search', 16)}<input id="q" placeholder="${UI.cat==='자재'?'품명·규격·관리번호·PO·PL 검색':'품목·위치·관리번호 검색'}" aria-label="자산 검색" value="${esc(UI.q)}" oninput="UI.q=this.value;refreshList()"></label><button class="btn mobile-only filter-toggle" onclick="openAssetFilters()" aria-label="필터 및 정렬">${icon('settings',16)} 필터</button></div>
     <div class="quick-filters">${sel('cat', '분류 전체', CATEGORIES)}${items.length ? sel('item', '품목 전체', items) : ''}${sel('loc', '위치 전체', DOC.locations)}</div>
@@ -1888,7 +1899,7 @@ function drawPins() {
       mapPinActions(wrap,entry.g);entry.overlay=MAPX.overlay(map,MAPX.ll(g.p.lat,g.p.lng),wrap,.5,g.items.some(a=>a.id===MAP_SELECTED)?9:4);MAP_PIN_CACHE.set(key,entry);
     }
     const text=compactMapName(g.items), wasSelected=entry.selected;
-    entry.g.items=g.items;entry.g.p=g.p;entry.selected=g.items.some(a=>a.id===MAP_SELECTED);
+    entry.g.items=g.items;entry.g.p=g.p;entry.selected=g.items.some(a=>a.id===MAP_SELECTED || a.id===MAP_INFO?.group?.items[0]?.id);
     if (entry.text!==text || wasSelected!==entry.selected) entry.offset=null;entry.text=text;
     entry.label.innerHTML=g.items.length===1?`<span class="map-no">${esc(shortNo(g.items[0].id))}</span>${esc(text.slice(shortNo(g.items[0].id).length).trim())}`:esc(text);entry.label.title=g.items.map(a=>`${a.id} ${dispName(a)}`).join('\n');
     const worst=g.items.some(a=>a.status==='하')?'bad':g.items.some(a=>a.status==='중')?'mid':g.items[0].out?'off':'ok';
@@ -1945,7 +1956,7 @@ async function initMainMap() {
   const summary = waitingForAssets
     ? (dataLoadState === 'loading' ? '자산 위치를 불러오는 중…' : '자산 위치를 불러오지 못했어요')
     : `<b>지도 ${list.length}건</b><span>좌표 없음 ${points.length-list.length}위치</span><small>전체 ${all.length}건</small>`;
-  box.innerHTML = `<div class="map-box"><div id="kmap"></div>
+  box.innerHTML = `<div class="map-workspace"><div class="map-box"><div id="kmap"></div>
     <div class="map-caption">
       <div class="map-summary" aria-live="polite">${summary}</div>
       <div class="legend map-legend">${STATUSES.map(s=>`<span class="${ST_KEY[s]}"><i></i>상태 ${s}</span>`).join('')}</div>
@@ -1957,7 +1968,18 @@ async function initMainMap() {
       <button class="btn normal-map-control" onclick="mapShowAll()">전체 보기</button>
       <button class="btn normal-map-control" onclick="mapRestoreInitial()">처음 화면으로</button>
       <div class="map-location-tools"><button class="btn sm" id="show-my-position" onclick="showMyPosition()">내 위치 보기</button><span id="my-position-status">현재 위치는 저장하지 않아요</span><button class="link" id="stop-my-position" onclick="stopMyPosition()" hidden>끄기</button></div>
-    </div></div>`;
+    </div></div>
+    <aside id="map-result" class="map-result" aria-labelledby="map-result-title" hidden>
+      <header class="map-result-head">
+        <h2 id="map-result-title" tabindex="-1"></h2>
+        <div class="map-result-actions">
+          <button class="btn sm" id="map-result-back" type="button" onclick="backToMapSpot()" hidden>← 목록</button>
+          <button class="btn sm" id="map-result-expand" type="button" aria-expanded="false" onclick="toggleMapResults(this)" hidden>목록 펼치기</button>
+          <button class="btn sm" type="button" onclick="closeMapInfo()">닫기</button>
+        </div>
+      </header>
+      <div class="map-result-body" id="map-result-body"></div>
+    </aside></div>`;
   const el = $('kmap');if(FINDER?.phase==='pending')FINDER.mount=el;
   try { await MAPX.load(); } catch (e) { if(FINDER?.mount===el)stopMyPosition();el.parentElement.insertAdjacentHTML('beforeend', mapFail()); return; }
   if (!document.body.contains(el)) return;
@@ -1980,33 +2002,71 @@ async function initMainMap() {
     labelToggle(); setTimeout(labelToggle, 400);   // 구글은 화면 좌표가 조금 늦게 준비됨
   }, 80);
 }
-function closeMapInfo() { if (MAP_INFO) { MAP_INFO.remove(); MAP_INFO = null; } }
-function mapCard(html, pos) {
-  closeMapInfo();
-  const el = document.createElement('div'); el.className = 'mapcard'; el.innerHTML = '<button type="button" class="map-card-close" aria-label="지도 정보 닫기" onclick="closeMapInfo()">닫기 ×</button>' + html;
-  ['click', 'mousedown'].forEach(t => el.addEventListener(t, e => e.stopPropagation()));
-  el.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
-  if (matchMedia('(max-width:640px)').matches) {
-    el.classList.add('map-sheet'); $('kmap').parentElement.append(el); MAP_INFO = { remove: () => el.remove() };
-  } else MAP_INFO = MAPX.overlay(MAP, pos, el, 1, 10, true);
-  MAP_INFO.element = el; return el;
+function resizeMapResults() {
+  const map = MAP;
+  requestAnimationFrame(() => {
+    if (!map || MAP !== map) return;
+    MAPX.relayout(map);
+    drawPins();
+  });
 }
-function mapSelect(id, level) {
+function closeMapInfo() {
+  if (!MAP_INFO) return;
+  const { element } = MAP_INFO;
+  MAP_INFO = null;
+  element.hidden = true;
+  element.classList.remove('map-result-full');
+  $('map-result-body').replaceChildren();
+  resizeMapResults();
+}
+function toggleMapResults(button, expanded = !$('map-result').classList.contains('map-result-full')) {
+  $('map-result').classList.toggle('map-result-full', expanded);
+  button.textContent = expanded ? '지도와 함께 보기' : '목록 펼치기';
+  button.setAttribute('aria-expanded', String(expanded));
+  resizeMapResults();
+}
+function mapCard(title, html, spot = null, listing = false) {
+  const element = $('map-result');
+  const body = $('map-result-body');
+  const heading = $('map-result-title');
+  MAP_INFO = { element, group: spot?.group, spot };
+  const wasHidden = element.hidden;
+  element.hidden = false;
+  heading.textContent = title;
+  $('map-result-back').hidden = !spot || listing;
+  const expand = $('map-result-expand');
+  expand.hidden = !listing;
+  const expanded = listing && !!spot?.expanded;
+  if (element.classList.contains('map-result-full') !== expanded) toggleMapResults(expand, expanded);
+  body.innerHTML = html;
+  body.scrollTop = listing ? spot.scroll : 0;
+  heading.focus({preventScroll:true});
+  if (wasHidden) resizeMapResults();
+}
+function backToMapSpot() {
+  if (MAP_INFO?.spot) mapSpot(MAP_INFO.spot.group, MAP_INFO.spot);
+}
+function mapSelect(id, level, fromSpot = false) {
   const a = getAsset(id); if (!MAP || !a || !hasCoord(a)) return;
   if (MOVE) return;if(FINDER?.id===id){MAP_SELECTED=id;drawPins();$('finder-panel')?.scrollIntoView({block:'nearest'});return;}if(FINDER&&FINDER.id!==id)stopMyPosition(); MAP_SELECTED = id; drawPins();
-  const pos = MAPX.ll(a.lat, a.lng);
-  mapCard(`<div class="mc-row">${a.thumb || a.photo?.path ? `<img src="${a.thumb || photoUrl(a)}" class="mc-img" alt="">` : ''}<div style="min-width:0;flex:1">
+  const spot = fromSpot ? MAP_INFO?.spot : null;
+  if (spot) {
+    spot.scroll = $('map-result-body').scrollTop;
+    spot.expanded = $('map-result').classList.contains('map-result-full');
+  }
+  mapCard('선택한 비품', `<div class="mc-row">${a.thumb || a.photo?.path ? `<img src="${a.thumb || photoUrl(a)}" class="mc-img" alt="">` : ''}<div style="min-width:0;flex:1">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span class="mono" style="color:var(--sub);font-size:12px">${a.id}</span>${stBadge(a)}</div>
       <b>${esc(dispName(a))}</b><div style="color:var(--sub)">${esc(a.location)}</div></div></div>
-    <div id="asset-distance" class="asset-distance"></div><button class="btn sm primary" onclick="startFindAsset('${a.id}')">이 비품 찾기</button><button class="btn sm" onclick="openAsset('${a.id}')">상세 보기</button><button class="btn sm" onclick="beginMapMove('${a.id}')">위치 수정</button>`, pos);
+    <div id="asset-distance" class="asset-distance"></div><button class="btn sm primary" onclick="startFindAsset('${a.id}')">이 비품 찾기</button><button class="btn sm" onclick="openAsset('${a.id}')">상세 보기</button><button class="btn sm" onclick="beginMapMove('${a.id}')">위치 수정</button>`, spot);
   if (level && MAPX.level(MAP) > level) MAPX.setLevel(MAP, level);
   focusDistanceSelection(MAP, a); drawMapDistance();
 }
-function mapSpot(g) {   // 같은 자리 여러 개 → 목록
+function mapSpot(g, previous = null) {   // 같은 자리 여러 개 → 목록
   if(FINDER)stopMyPosition();MAP_SELECTED = null; clearMapDistance();
   const pos = MAPX.ll(g.p.lat, g.p.lng);
-  mapCard(`<b style="margin:0 0 6px">가까운 자산 ${g.items.length}개</b><small>이동할 자산은 목록에서 한 개를 선택하세요</small><div class="spot-list">${g.items.map(a => `<button onclick="mapSelect('${a.id}')">${a.thumb || a.photo?.path ? `<img src="${a.thumb || photoUrl(a)}" alt="">` : '<span class="ph"></span>'}<span><b>${esc(a.id)}</b> ${esc(dispName(a))}<small>${esc(shortModel(a.model))}</small></span>${stBadge(a)}</button>`).join('')}</div>`, pos);
-  MAPX.panTo(MAP, pos);
+  mapCard(`이 위치의 자산 ${g.items.length}건`, `<div class="spot-list">${g.items.map(a => `<button onclick="mapSelect('${a.id}', undefined, true)">${a.thumb || a.photo?.path ? `<img src="${a.thumb || photoUrl(a)}" alt="">` : '<span class="ph"></span>'}<span><b>${esc(a.id)}</b> ${esc(dispName(a))}<small>${esc(shortModel(a.model))}</small></span>${stBadge(a)}</button>`).join('')}</div>`, previous || { group:g, scroll:0, expanded:false }, true);
+  if (!previous) MAPX.panTo(MAP, pos);
+  drawPins();
 }
 function showOnMap(id) {
   const a = getAsset(id); MAP_FOCUS = id; closeDrawer();
@@ -2287,7 +2347,7 @@ function beginAssetFinder(s,map){
   const panel=document.createElement('section');panel.id='finder-panel';panel.className='finder-panel';
   panel.innerHTML=`<div class="finder-head"><b>${esc(s.id)} · ${esc(getAsset(s.id)?.item)}</b></div><div class="finder-metrics"><strong id="finder-distance">위치 확인 중</strong><span id="finder-accuracy"></span></div><p id="finder-status" role="status" aria-live="polite">위치 권한을 허용해 주세요.</p><div class="finder-controls"><button class="btn sm primary" id="finder-auto" onclick="toggleFinderAuto()" title="내 위치와 비품이 함께 보이도록 화면을 조절합니다" aria-pressed="true">✓ 자동 맞춤</button><button class="btn sm" id="finder-sound" onclick="toggleFinderSound()" title="소리와 지원 기기의 진동을 함께 켜거나 끕니다" aria-pressed="${s.sound}">소리</button><button class="btn sm finder-end" id="finder-end" onclick="endAssetFinder()">찾기 종료</button></div><div class="finder-heading-help"><button class="btn sm finder-audio-blocked" id="finder-heading" onclick="toggleFinderHeading()" hidden>방향 허용</button><span id="finder-heading-status" role="status"></span></div><div class="finder-bottom"><details id="finder-audio-help"><summary>소리가 안 들리나요?</summary><div class="finder-audio-help"><button class="btn sm finder-off" id="finder-sound-test" aria-pressed="false" onclick="testFinderSound()">소리 시험</button>${finderHasVoice()?'<button class="btn sm finder-off" id="finder-voice-test" aria-pressed="false" onclick="testFinderVoice()">음성 시험</button>':''}<span id="finder-audio-status" role="status">미디어 음량·블루투스 출력을 확인하세요.</span></div></details><span class="finder-screen-note">화면을 켜 두고 이동하세요</span></div>`;
   const box=$('kmap')?.parentElement;if(!box){stopMyPosition();return;}
-  box.before(panel);document.querySelector('.map-location-tools')?.setAttribute('hidden','');document.querySelectorAll('.normal-map-control').forEach(el=>el.hidden=true);
+  box.closest('.map-workspace').before(panel);document.querySelector('.map-location-tools')?.setAttribute('hidden','');document.querySelectorAll('.normal-map-control').forEach(el=>el.hidden=true);
   finderHeadingButton(s);updateFinderControls(s);if(s.audioMessage)finderAudioStatus(s.audioMessage,s.audioHelpError);if(s.audioError)finderAudioStatus('소리 재생을 시작하지 못했습니다. 소리 시험을 눌러주세요.',true);
   if(s.headingEnabled)map.setOptions({heading:0,tilt:0,rotateControl:false,headingInteractionEnabled:false,tiltInteractionEnabled:false});
   showMyPosition(true);
@@ -3888,7 +3948,7 @@ function startApp() {
   if (OPEN_SET) { OPEN_SET = false; setTimeout(openSettings, 400); }
 }
 window.addEventListener('hashchange', () => { render(); });
-window.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('modal').classList.contains('hidden')) closeModal(); else if (!$('drawer').classList.contains('hidden')) closeDrawer(); else $('view').querySelector('.map-navigation button[aria-expanded="true"]')?.click(); } });
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('modal').classList.contains('hidden')) closeModal(); else if (!$('drawer').classList.contains('hidden')) closeDrawer(); else if (MAP_INFO) closeMapInfo(); else $('view').querySelector('.map-navigation button[aria-expanded="true"]')?.click(); } });
 let RESIZE_T; window.addEventListener('resize', () => { clearTimeout(RESIZE_T); RESIZE_T = setTimeout(() => { if ($('lab-sheets')) renderPrint(); if (MAP) { MAPX.relayout(MAP); drawPins(); } }, 150); });
 
 /* 휴대폰 앱 설치 안내 (카카오톡으로 받은 링크 → 외부 브라우저 → 설치) */
@@ -3922,7 +3982,7 @@ function showInstall() {
   box.innerHTML = h; box.classList.remove('hidden');
 }
 
-const BUILD = '2026-12-09a';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
+const BUILD = '2026-12-09b';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
 async function checkUpdate() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'reload' })).text();
