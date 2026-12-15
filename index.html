@@ -1500,9 +1500,6 @@ function toolMissing(a){
     return {...k,qty:Math.max(0,k.qty-returned-recovered)};
   }).filter(k=>k.qty>0)})).filter(e=>e.items.length);
 }
-function toolAvailable(a,k){
-  return Math.max(0,k.qty-toolMissing(a).reduce((n,m)=>n+(m.items.find(x=>x.id===k.id)?.qty||0),0));
-}
 function toolMatches(a,k){return k==='all'||(k==='overdue'?toolDays(a)<0:k==='missing'?toolMissing(a).length>0:k==='undated'?toolState(a)==='out'&&!a.tool.due:toolState(a)===k);}
 function setToolFilter(key){
   if(!['all','stored','out','overdue','missing','undated','repair','unknown'].includes(key))return;
@@ -1537,7 +1534,7 @@ function toolDetail(a){
   const actions=[];
   if(!a.out){
     if(state==='unknown')actions.push(`<button class="btn primary" onclick="openTool('${a.id}','stored')">창고 보관 확인</button><button class="btn" onclick="openTool('${a.id}','out')">현재 반출 등록</button>`);
-    if(state==='stored')actions.push(`<button class="btn primary" onclick="openTool('${a.id}','out')">반출하기</button>`);
+    if(state==='stored'&&!missing.length)actions.push(`<button class="btn primary" onclick="openTool('${a.id}','out')">반출하기</button>`);
     if(state==='out')actions.push(`<button class="btn primary" onclick="openTool('${a.id}','return')">반입하기</button>`);
     if(state==='unknown'||state==='stored')actions.push(`<button class="btn" onclick="openTool('${a.id}','repair')">수리 보내기</button>`);
     if(state==='repair')actions.push(`<button class="btn primary" onclick="openTool('${a.id}','stored')">수리 완료·보관</button>`);
@@ -1556,7 +1553,7 @@ function toolField(key,label,value='',type='text',required=false,placeholder='')
 }
 function toolCountsHTML(items,mode){
   if(!items.length)return '<p class="hint">추가 구성품 없음 · 본체를 확인해 주세요.</p>';
-  return `<div class="tool-count-head"><span>구성품</span><span>${mode==='out'?'반출':'반납'} 수량</span><span>확인</span></div>${items.map((k,i)=>`<div class="tool-count-row"><label for="tool-count-${i}">${esc(k.name)}<small>${mode==='out'?'가능':'미반납'} ${k.qty}개</small></label><input class="inp tool-count" id="tool-count-${i}" type="number" inputmode="numeric" min="0" max="${k.qty}" step="1" value="${k.qty}" required aria-label="${esc(k.name)} ${mode==='out'?'반출':'반납'} 수량"><input class="tool-check" id="tool-check-${i}" type="checkbox" required aria-label="${esc(k.name)} 수량 확인"></div>`).join('')}<p class="hint">실제 수량을 입력하고 각 항목을 확인하세요. 빠진 물품은 0개로 입력합니다.</p>`;
+  return `<div class="tool-count-head"><span>구성품</span><span>${mode==='out'?'반출':'반납'} 수량</span><span>확인</span></div>${items.map((k,i)=>`<div class="tool-count-row"><label for="tool-count-${i}">${esc(k.name)}<small>${mode==='out'?'가능':'미반납'} ${k.qty}개</small></label><input class="inp tool-count" id="tool-count-${i}" type="number" inputmode="numeric" min="0" max="${k.qty}" step="1" required oninput="document.getElementById('tool-check-${i}').checked=false" aria-label="${esc(k.name)} ${mode==='out'?'반출':'반납'} 수량"><input class="tool-check" id="tool-check-${i}" type="checkbox" required aria-label="${esc(k.name)} 수량 확인"></div>`).join('')}<p class="hint">실제 수량을 입력하고 각 항목을 확인하세요. 빠진 물품은 0개로 입력합니다.</p>`;
 }
 function toggleToolDue(checked){const input=$('tool-due');input.disabled=checked;input.required=!checked;if(checked)input.value='';}
 function toggleToolRepair(checked){$('tool-repair-fields').hidden=!checked;$('tool-repairPlace').required=checked;$('tool-note').required=checked;}
@@ -1564,8 +1561,9 @@ function openTool(id,kind,loanId=''){
   const a=getAsset(id);if(!isTool(a)||a.out)return;
   const missing=toolMissing(a).find(m=>m.loan.id===loanId);
   if(kind==='recover'&&!missing)return;
+  if(kind==='out'&&toolMissing(a).length){toast('미반납 구성품을 먼저 회수해 주세요','warn');return;}
   const state=toolState(a),currentLoan=(a.toolHistory||[]).find(e=>e.id===a.tool?.eventId&&e.kind==='out');
-  const items=kind==='out'?(a.toolKit||[]).map(k=>({...k,qty:toolAvailable(a,k)})):kind==='return'?(currentLoan?.kit||[]):kind==='recover'?missing.items:[];
+  const items=kind==='out'?(a.toolKit||[]):kind==='return'?(currentLoan?.kit||[]):kind==='recover'?missing.items:[];
   TOOL_EDIT={id,kind,loanId,expected:toolStamp(a),eventId:crypto.randomUUID(),items,expectedStatus:a.status};
   const title={out:state==='unknown'?'현재 반출 등록':'반출 등록',return:'반입 확인',stored:state==='repair'?'수리 완료·보관':'창고 보관 확인',repair:'수리 보내기',recover:'구성품 추가 반납'}[kind];
   const action={out:'반출 등록',return:'반입 완료',stored:'보관 확인',repair:'수리 등록',recover:'추가 반납 확인'}[kind];
@@ -1575,12 +1573,28 @@ function openTool(id,kind,loanId=''){
   ${toolField('place',kind==='out'?'사용 장소':kind==='repair'?'수리 업체·장소':'보관 장소',kind==='stored'||kind==='return'||kind==='recover'?a.tool?.state==='stored'?a.tool.place:a.location:'','text',true,kind==='out'?'예: 지하 1층':'예: 본관 창고')}
   ${kind==='out'&&state==='unknown'?`${toolField('actualDate','실제 반출일','','date',true)}<p class="hint">시스템 등록 시각과 구분해 저장합니다.</p>`:''}
   ${kind==='out'?`<div class="tool-due-row">${toolField('due','반납 예정일','','date',true)}<label class="tool-inline-check"><input id="tool-undated" type="checkbox" onchange="toggleToolDue(this.checked)"><span>일정 미정</span></label></div>`:''}
-  ${['out','return','recover'].includes(kind)?`<fieldset class="tool-components"><legend>구성품 ${kind==='out'?'반출':'반납'} 확인</legend>${toolCountsHTML(items,kind==='out'?'out':'return')}${kind!=='recover'?`<label class="tool-inline-check"><input id="tool-body-check" type="checkbox" required><span>본체 상태를 확인했습니다</span></label>`:''}${a.tool?.components?`<p class="hint">기존 메모: ${esc(a.tool.components)}</p>`:''}</fieldset>`:''}
+  ${['out','return','recover'].includes(kind)?`<fieldset class="tool-components"><legend>구성품 ${kind==='out'?'반출':'반납'} 확인</legend>${items.length?'<p role="status"><strong>구성품 확인 필요</strong> · 실물을 세고 각 수량을 확인해 주세요.</p>':''}${toolCountsHTML(items,kind==='out'?'out':'return')}${kind==='return'&&items.length?'<div id="tool-shortage" hidden><p id="tool-shortage-message" class="tool-alert" role="status"></p><label class="tool-inline-check"><input id="tool-partial" type="checkbox"><span>미반납 구성품을 남기고 본체를 반납합니다</span></label></div>':''}${kind!=='recover'?`<label class="tool-inline-check"><input id="tool-body-check" type="checkbox" required><span>본체 상태를 확인했습니다</span></label>`:''}${a.tool?.components?`<p class="hint">기존 메모: ${esc(a.tool.components)}</p>`:''}</fieldset>`:''}
   ${kind==='stored'||kind==='repair'?`<div class="tool-components"><b>세트 구성품</b><p class="hint">${a.toolKit?.length?esc(kitText(a.toolKit)):'등록된 구성품 없음 · 상세의 구성 편집에서 추가'}${a.tool?.components?'<br>기존 메모: '+esc(a.tool.components):''}</p><label class="tool-inline-check"><input id="tool-body-check" type="checkbox" required><span>본체${a.toolKit?.length?'·구성품':''} 상태를 확인했습니다</span></label></div>`:''}
   ${kind==='return'?`<div class="tool-pair"><label class="tool-field" for="tool-status"><span>본체 상태</span><select class="inp" id="tool-status">${STATUSES.map(s=>`<option ${a.status===s?'selected':''}>${s}</option>`).join('')}</select></label><label class="tool-inline-check"><input id="tool-toRepair" type="checkbox" onchange="toggleToolRepair(this.checked)"><span>반입 후 수리</span></label></div><div id="tool-repair-fields" hidden>${toolField('repairPlace','수리 업체·장소','','text',false,'예: 보쉬 서비스센터')}</div>`:''}
   ${toolField('note',kind==='repair'?'수리 사유':kind==='return'?'메모 / 수리 시 사유 필수':'메모','','text',kind==='repair',kind==='repair'?'고장 증상 입력':'필요할 때만 입력')}
   <p class="hint tool-form-note">사진은 상세에서 추가합니다. GPS·등록 위치는 변경되지 않습니다.</p>`;
-  openModal(`<form class="tool-form" onsubmit="event.preventDefault();saveTool(this)"><div class="m-head"><div><small class="mono">${esc(a.id)}</small><h2>${title}</h2></div><button type="button" class="icon-btn" onclick="closeModal()" aria-label="닫기">×</button></div><div class="m-body tool-fields">${body}</div><div class="m-foot"><button type="button" class="btn" onclick="closeModal()">취소</button><button class="btn primary" type="submit">${action}</button></div></form>`,'tool-dialog');
+  openModal(`<form class="tool-form" oninput="updateToolShortage(event)" onsubmit="event.preventDefault();saveTool(this)"><div class="m-head"><div><small class="mono">${esc(a.id)}</small><h2>${title}</h2></div><button type="button" class="icon-btn" onclick="closeModal()" aria-label="닫기">×</button></div><div class="m-body tool-fields">${body}</div><div class="m-foot"><button type="button" class="btn" onclick="closeModal()">취소</button><button class="btn primary" type="submit">${action}</button></div></form>`,'tool-dialog');
+}
+function toolShortages(items,counts){
+  return items.map((k,i)=>({...k,qty:k.qty-counts[i].qty})).filter(k=>k.qty>0);
+}
+function updateToolShortage(event){
+  const box=$('tool-shortage');
+  if(!box||!event.target.classList.contains('tool-count'))return;
+  const items=TOOL_EDIT.items;
+  const inputs=items.map((_,i)=>$('tool-count-'+i));
+  const shortages=toolShortages(items,inputs.map(input=>({qty:input.validity.valid?input.valueAsNumber:NaN})));
+  const partial=$('tool-partial');
+  partial.checked=false;
+  partial.required=shortages.length>0;
+  box.hidden=!partial.required;
+  $('tool-shortage-message').textContent=partial.required?'미반납 · '+kitText(shortages)+'. 회수 전까지 이 세트는 다시 반출할 수 없어요.':'';
+  event.target.form.querySelector('[type=submit]').textContent=partial.required?'부분 반납 등록':'반입 완료';
 }
 function checkToolEdit(a,edit){
   if(!a||!isTool(a)||a.out)throw Error('처리할 수 없는 자산입니다');
@@ -1599,6 +1613,7 @@ function applyTool(doc,edit,f){
   if(!allowed[k]?.includes(state))throw Error('현재 상태에서 처리할 수 없습니다');
   if(!f.operator?.trim()||!f.place?.trim()||(['out','return','recover'].includes(k)&&!f.person?.trim()))throw Error('담당자·장소 등 필수 항목을 입력해 주세요');
   if(k==='out'){
+    if(toolMissing(a).length)throw Error('미반납 구성품을 먼저 회수해 주세요');
     if(!f.undated&&!toolDate(f.due))throw Error('반납 예정일 또는 일정 미정을 선택해 주세요');
     if(state==='unknown'&&(!toolDate(f.actualDate)||f.actualDate>todayStr()))throw Error('실제 반출일을 오늘 이전으로 입력해 주세요');
     if(f.due&&f.due<(state==='unknown'?f.actualDate:todayStr()))throw Error('반납 예정일은 실제 반출일보다 빠를 수 없습니다');
@@ -1606,7 +1621,7 @@ function applyTool(doc,edit,f){
   if((k==='repair'||k==='return'&&f.toRepair)&&!f.note?.trim())throw Error('수리 사유를 입력해 주세요');
   if(k==='return'&&(!STATUSES.includes(f.status)||f.toRepair&&!f.repairPlace?.trim()))throw Error('본체 상태와 수리 장소를 확인해 주세요');
   const now=new Date().toISOString();
-  const e={id:edit.eventId,kind:k,at:now,operator:f.operator,place:f.place,note:f.note||'',before:structuredClone(a.tool||null),beforeStatus:a.status};a.toolHistory||=[];
+  const e={id:edit.eventId,kind:k,at:now,operator:f.operator,place:f.place,note:f.note||'',before:structuredClone(a.tool||null),beforeStatus:a.status};
   if(k==='recover'){
     const missing=toolMissing(a).find(m=>m.loan.id===edit.loanId);if(!missing)throw Error('추가 반납할 구성품이 없습니다');
     e.kit=validateToolCounts(missing.items,f.kit);if(!e.kit.some(x=>x.qty>0))throw Error('반납 수량을 1개 이상 입력해 주세요');
@@ -1614,23 +1629,26 @@ function applyTool(doc,edit,f){
   }else{
     let kit=[];
     if(k==='out'){
-      kit=validateToolCounts((a.toolKit||[]).map(c=>({...c,qty:toolAvailable(a,c)})),f.kit);
+      kit=validateToolCounts((a.toolKit||[]),f.kit);
       Object.assign(e,{borrower:f.person,due:f.undated?'':f.due,actualDate:state==='unknown'?f.actualDate:todayStr(),kit});
     }
     if(k==='return'){
-      const loan=a.toolHistory.find(l=>l.id===a.tool.eventId&&l.kind==='out'&&!l.cancelled&&!l.returned);if(!loan)throw Error('반출 이력을 찾을 수 없습니다');
-      kit=validateToolCounts(loan.kit||[],f.kit);e.loanId=loan.id;
+      const loan=(a.toolHistory||[]).find(l=>l.id===a.tool.eventId&&l.kind==='out'&&!l.cancelled&&!l.returned);if(!loan)throw Error('반출 이력을 찾을 수 없습니다');
+      kit=validateToolCounts(loan.kit||[],f.kit);
+      e.partial=toolShortages(loan.kit||[],kit).length>0;
+      if(e.partial&&!f.partial)throw Error('미반납 구성품을 확인해 주세요');
+      e.loanId=loan.id;
       loan.returned={at:now,person:f.person,operator:f.operator,place:f.place,status:f.status,kit,note:f.note||'',toRepair:!!f.toRepair,repairPlace:f.toRepair?f.repairPlace:''};
       a.status=f.status;
     }
     a.tool={state:k==='out'?'out':k==='repair'||k==='return'&&f.toRepair?'repair':'stored',eventId:e.id,at:now,borrower:k==='out'?f.person:'',due:k==='out'&&!f.undated?f.due:'',actualDate:e.actualDate||'',place:k==='return'&&f.toRepair?f.repairPlace:f.place,note:f.note||'',components:a.tool?.components||''};
   }
-  a.toolHistory.unshift(e);a.updatedAt=now;addLog(a,'공기구 '+({out:'반출',return:f.toRepair?'반입 후 수리':'반입',stored:'창고 보관',repair:'수리 시작',recover:'구성품 추가 반납'}[k]),now);return true;
+  a.toolHistory||=[];a.toolHistory.unshift(e);a.updatedAt=now;addLog(a,'공기구 '+({out:'반출',return:e.partial?'부분 반납':f.toRepair?'반입 후 수리':'반입',stored:'창고 보관',repair:'수리 시작',recover:'구성품 추가 반납'}[k]),now);return true;
 }
 async function saveTool(form){
   const edit=TOOL_EDIT;if(!edit||!form.reportValidity())return;
   const val=k=>$('tool-'+k)?.value.trim()||'';
-  const f={person:val('person'),operator:val('operator'),place:val('place'),due:val('due'),undated:!!$('tool-undated')?.checked,actualDate:val('actualDate'),note:val('note'),status:val('status'),toRepair:!!$('tool-toRepair')?.checked,repairPlace:val('repairPlace'),kit:edit.items.map((k,i)=>({id:k.id,qty:$('tool-count-'+i).value===''?NaN:Number($('tool-count-'+i).value)}))};
+  const f={person:val('person'),operator:val('operator'),place:val('place'),due:val('due'),undated:!!$('tool-undated')?.checked,actualDate:val('actualDate'),note:val('note'),status:val('status'),toRepair:!!$('tool-toRepair')?.checked,repairPlace:val('repairPlace'),partial:!!$('tool-partial')?.checked,kit:edit.items.map((k,i)=>({id:k.id,qty:$('tool-count-'+i).value===''?NaN:Number($('tool-count-'+i).value)}))};
   const btn=form.querySelector('[type=submit]'),text=btn.textContent;btn.disabled=true;btn.textContent='저장 중…';
   const ok=await saveChange(doc=>applyTool(doc,edit,f),'공기구 사용 처리','저장했습니다');
   if(ok){if(TOOL_EDIT===edit){closeModal();if(DRAWER?.id===edit.id)renderDrawer();}}else if(btn.isConnected){btn.disabled=false;btn.textContent=text;}
@@ -4158,7 +4176,7 @@ function showInstall() {
   box.innerHTML = h; box.classList.remove('hidden');
 }
 
-const BUILD = '2026-12-09e';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
+const BUILD = '2026-12-09f';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
 async function checkUpdate() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'reload' })).text();
