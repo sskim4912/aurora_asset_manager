@@ -538,14 +538,14 @@ details[open].more summary::before{transform:rotate(90deg)}
 
 /* 주요 작업은 한곳에 같은 크기로: QR은 녹색, 신규 등록은 파란색. */
 .asset-actions{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;margin-bottom:10px;min-width:0}
-.primary-actions{grid-column:1;display:grid;grid-template-columns:repeat(2,180px);gap:10px;min-width:0}
+.primary-actions{grid-column:1;display:grid;grid-template-columns:repeat(3,160px);gap:10px;min-width:0}
 .primary-actions>.btn{width:100%;height:48px;min-width:0;padding:8px 12px;font-size:14px;white-space:nowrap;justify-content:center}
 .scan-action{background:#166534;border-color:#166534;color:#fff;font-weight:750}.scan-action:hover,.scan-action:focus-visible{background:#14532d;border-color:#14532d;color:#fff}
 .secondary-actions{grid-column:3;display:flex;align-items:center;gap:8px;min-width:0}.asset-actions>.list-head{grid-column:1/-1;margin:0;min-width:0}
 @media(max-width:899px){
   .asset-actions{grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:8px}
-  .primary-actions{grid-column:1/-1;grid-row:1;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .primary-actions>.btn{height:48px;font-size:13px;padding:8px 6px;gap:6px}
+  .primary-actions{grid-column:1/-1;grid-row:1;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .primary-actions>.btn{height:48px;font-size:13px;padding:8px 6px;gap:6px;white-space:normal}
   .secondary-actions{grid-column:1;grid-row:2}.secondary-actions .paper-seg{display:flex;height:38px}.secondary-actions .paper-seg button{font-size:12px;min-width:68px;padding:7px 9px}
   .asset-actions>.list-head{grid-column:2;grid-row:2;justify-self:end;max-width:100%;font-size:11px;flex-wrap:wrap;justify-content:flex-end}
 }
@@ -1348,6 +1348,7 @@ function renderAssets() {
     <div class="primary-actions">
       <button class="btn scan-action" onclick="openScanner()" aria-label="QR 스캔 열기" title="스캔 후 사진·위치 저장">${icon('qr',18)}<span>QR 스캔</span></button>
       <button class="btn primary" onclick="openRegistration()" aria-label="${UI.cat==='자재'?'신규 자재 등록':UI.cat==='전체'?'신규 등록':'신규 비품 등록'}" title="기본 정보 입력 · QR 생성">${icon('plus',18)}<span>${UI.cat==='자재'?'신규 자재 등록':UI.cat==='전체'?'신규 등록 ▾':'신규 비품 등록'}</span></button>
+      <button id="tool-management" class="btn" type="button" onclick="openToolManagement()">공도구 관리</button>
     </div>
     <div class="secondary-actions">
       <div class="paper-seg">${[['list', '목록'], ['map', '지도']].map(([k, l]) => `<button class="${UI.mode === k ? 'on' : ''}" onclick="UI.mode='${k}';render()">${icon(k === 'map' ? 'map' : 'list', 15)} ${l}</button>`).join('')}</div>
@@ -1358,6 +1359,12 @@ function renderAssets() {
   <div id="tool-filters">${UI.cat==='자재'?materialFiltersHTML():toolFiltersHTML()}</div>
   <div id="sel-bar"></div>
   <div id="asset-list"></div>`;
+}
+function openToolManagement() {
+  Object.assign(UI, { cat:'공기구', item:'전체', loc:'전체', filter:'all', toolFilter:'all', q:'', mode:'list' });
+  UI.sel.clear();
+  render();
+  $('tool-management')?.focus();
 }
 function closeHeaderMenu() { $('header-more-menu').classList.remove('open'); document.querySelector('.header-more>button')?.setAttribute('aria-expanded', 'false'); }
 function assetFilterItems() {
@@ -4176,7 +4183,7 @@ function showInstall() {
   box.innerHTML = h; box.classList.remove('hidden');
 }
 
-const BUILD = '2026-12-09f';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
+const BUILD = '2026-12-09g';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
 async function checkUpdate() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'reload' })).text();
