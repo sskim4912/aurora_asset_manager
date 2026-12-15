@@ -1,0 +1,213 @@
+const content = document.getElementById('content');
+const statusLine = document.getElementById('status');
+const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+let card, person, tools, kind, stream, photo, transaction, cameraRun = 0, reader;
+const picks = new Map();
+const say = message => {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const line = new SpeechSynthesisUtterance(message);
+  line.lang = 'ko-KR';
+  speechSynthesis.speak(line);
+};
+function stopCamera() {
+  cameraRun++;
+  stream?.getTracks().forEach(track=>track.stop());
+  stream=null;
+}
+function notice(message) { statusLine.textContent = message; }
+async function api(path, options = {}) {
+  const headers = new Headers(options.headers);
+  if (card) headers.set('Authorization','Bearer '+card);
+  const response = await fetch('/api/tools/'+path,{...options,headers,cache:'no-store'});
+  const data = await response.json().catch(()=>({}));
+  if (!response.ok) throw Error(data.error || '서버 연결을 확인해 주세요');
+  return data;
+}
+function home() {
+  reader?.abort(); stopCamera(); card=person=tools=kind=photo=transaction=null; picks.clear(); notice('');
+  content.innerHTML='<h1>개인 NFC 카드를 대주세요</h1><button id="read">NFC 읽기 시작</button>';
+  document.getElementById('read').onclick = async event => {
+    if (!window.NDEFReader) return notice('Web NFC를 지원하는 Android Chrome 기기가 필요합니다.');
+    reader?.abort();
+    reader = new AbortController();
+    const controller = reader;
+    const nfc = new NDEFReader();
+    event.currentTarget.disabled=true;
+    try {
+      await nfc.scan({signal:controller.signal});
+      say('개인 카드를 대주세요');
+      notice('카드를 가까이 대주세요.');
+      nfc.onreadingerror=()=>notice('카드를 읽지 못했습니다. 다시 대주세요.');
+      nfc.onreading=async ({message})=>{
+        const record=message.records.find(r=>r.recordType==='text'&&r.data);
+        const token=record ? new TextDecoder(record.encoding||'utf-8').decode(record.data).trim() : '';
+        if (!/^[a-f0-9]{64}$/.test(token)) return notice('등록된 개인 NFC 카드를 대주세요.');
+        controller.abort();
+        try {
+          person=await api('card',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({card:token})});
+          if (person.role==='admin') {
+            location.replace('/?toolAdmin=1');
+            return;
+          }
+          card=token;
+          tools=await api('list');
+          workMenu();
+        } catch(error) { home(); notice(error.message); }
+      };
+    } catch(error) { home(); notice('NFC 연결을 확인해 주세요. '+error.message); }
+  };
+}
+function workMenu() {
+  notice('');
+  content.innerHTML='<h2>'+esc(person.name)+'님, 업무를 선택하세요</h2><button id="out">반출하기</button> <button id="return">반납하기</button> <button class="secondary" id="exit">처음으로</button>';
+  document.getElementById('exit').onclick=home;
+  for(const action of ['out','return']) document.getElementById(action).onclick=()=>{
+    kind=action; picks.clear(); transaction=null; photo=null; scanner();
+  };
+}
+function addQR(raw) {
+  let id='';
+  try {
+    const url=new URL(raw);
+    if(url.origin===location.origin) id=url.searchParams.get('id')||'';
+  } catch { if (/^[A-Z0-9][A-Z0-9_-]{1,30}$/i.test(raw)) id=raw; }
+  id=id.toUpperCase();
+  if (picks.has(id)) return notice('이미 추가됨 · '+id);
+  const entry=tools[kind].find(item=>item.id===id);
+  if (!entry) return notice('처리할 수 없는 공도구입니다. '+id);
+  picks.set(id,entry);
+  document.getElementById('picked').innerHTML=[...picks.values()].map(a=>'<li>'+esc(a.id+' · '+a.name)+'</li>').join('');
+  document.getElementById('count').textContent=picks.size;
+  document.getElementById('check').disabled=false;
+  notice('추가했습니다 · '+entry.name);
+  if(entry.kit.length) say('구성품이 있는 공도구입니다. 수량을 확인해 주세요.');
+}
+async function camera(facing) {
+  stopCamera();
+  const run=cameraRun;
+  const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1280}},audio:false});
+  if(run!==cameraRun){media.getTracks().forEach(t=>t.stop());return null;}
+  stream=media;
+  const video=content.querySelector('video');
+  video.srcObject=stream;
+  await video.play();
+  return run===cameraRun ? video : null;
+}
+function canvasFrame(video) {
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.min(video.videoWidth,1280);
+  canvas.height=Math.round(video.videoHeight*canvas.width/video.videoWidth);
+  canvas.getContext('2d',{willReadFrequently:true}).drawImage(video,0,0,canvas.width,canvas.height);
+  return canvas;
+}
+async function scanner() {
+  notice('');
+  content.innerHTML='<h2>'+ (kind==='out'?'반출':'반납')+'할 공도구 QR을 찍으세요</h2>'+
+    (kind==='return'?'<details open><summary>내 미반납 '+(tools.return.length+tools.missing.length)+'건</summary><ul>'+tools.return.map(t=>'<li>'+esc(t.id+' · '+t.name)+'</li>').join('')+tools.missing.map(p=>'<li>'+esc(p.id+' · '+p.name+' '+p.qty+'개 · 관리자에게 추가 반납')+'</li>').join('')+'</ul></details>':'')+
+    '<video playsinline muted></video><p>스캔 <b id="count">'+picks.size+'</b>개</p><ul id="picked">'+[...picks.values()].map(a=>'<li>'+esc(a.id+' · '+a.name)+'</li>').join('')+'</ul><footer><button id="check" '+(!picks.size?'disabled':'')+'>구성품 확인</button><button class="secondary" id="back">업무 선택</button></footer>';
+  document.getElementById('check').onclick=check;
+  document.getElementById('back').onclick=()=>{stopCamera();workMenu();};
+  say('공도구 QR을 찍어주세요');
+  try {
+    const video=await camera('environment');
+    if(!video)return;
+    const run=cameraRun;
+    const detector=window.BarcodeDetector ? new BarcodeDetector({formats:['qr_code']}) : null;
+    if(!detector && !window.jsQR) await new Promise((resolve,reject)=>{
+      const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+      script.onload=resolve;script.onerror=()=>reject(Error('QR 인식 모듈에 연결하지 못했습니다'));document.head.appendChild(script);
+    });
+    let recent='';
+    const loop=async()=>{
+      if(run!==cameraRun)return;
+      let result;
+      try {
+        if(detector) result=(await detector.detect(video))[0]?.rawValue;
+        else if(video.videoWidth){const c=canvasFrame(video);result=window.jsQR(c.getContext('2d').getImageData(0,0,c.width,c.height).data,c.width,c.height)?.data;}
+      } catch {}
+      if(run!==cameraRun)return;
+      if(result && result!==recent)addQR(result);
+      recent=result;
+      setTimeout(loop,200);
+    };
+    loop();
+  } catch(error) { notice(error.message); }
+}
+function check() {
+  stopCamera();notice('');
+  content.innerHTML='<h2>본체와 구성품을 확인하세요</h2><form id="verify">'+[...picks.values()].map(a=>
+    '<fieldset><legend>'+esc(a.name)+'</legend><label><input type="checkbox" required> 본체 확인</label>'+
+    (kind==='return'?'<label>상태 <select class="condition" required><option value="">선택</option><option>상</option><option>중</option><option>하</option></select></label>':'')+
+    a.kit.map(k=>'<label>'+esc(k.name)+' · 기준 '+Number(k.qty)+'개 <input class="qty" type="number" min="'+(kind==='out'?Number(k.qty):0)+'" max="'+Number(k.qty)+'" required inputmode="numeric">개</label>').join('')+
+    '<p class="shortage" role="status"></p><label class="partial" hidden><input type="checkbox"> 누락분을 남기고 부분 반납</label></fieldset>').join('')+
+    '<footer><button>촬영으로</button><button type="button" class="secondary" id="back">스캔으로</button></footer></form>';
+  const form=document.getElementById('verify');
+  const fields=[...form.querySelectorAll('fieldset')];
+  const entries=[...picks.values()];
+  fields.forEach((field,i)=>field.oninput=event=>{
+    if(kind!=='return'||!event.target.matches('.qty'))return;
+    const shortages=[...field.querySelectorAll('.qty')].flatMap((input,j)=>input.value!==''&&input.validity.valid&&input.valueAsNumber<entries[i].kit[j].qty?[entries[i].kit[j].name+' '+(entries[i].kit[j].qty-input.valueAsNumber)+'개']:[]);
+    const partial=field.querySelector('.partial');
+    partial.hidden=!shortages.length;
+    partial.firstElementChild.checked=false;
+    partial.firstElementChild.required=!!shortages.length;
+    const message=shortages.length?'미반납 · '+shortages.join(', '):'';
+    field.querySelector('.shortage').textContent=message;
+    if(message)say(message);
+  });
+  document.getElementById('back').onclick=scanner;
+  form.onsubmit=event=>{
+    event.preventDefault();
+    transaction={id:crypto.randomUUID(),kind,items:entries.map((a,i)=>({id:a.id,stamp:a.stamp,counts:[...fields[i].querySelectorAll('.qty')].map(input=>input.valueAsNumber),status:fields[i].querySelector('.condition')?.value,partial:fields[i].querySelector('.partial input').checked}))};
+    capture();
+  };
+}
+async function capture() {
+  notice('');
+  content.innerHTML='<h2>작업자와 공도구가 함께 나오도록 촬영해 주세요</h2><video playsinline muted></video><footer><button id="take" disabled>촬영 시작</button><button class="secondary" id="back">확인으로</button></footer>';
+  document.getElementById('back').onclick=check;
+  try{
+    const video=await camera('user');
+    if(!video)return;
+    const run=cameraRun;
+    const take=document.getElementById('take');
+    take.disabled=false;
+    take.onclick=async()=>{
+      take.disabled=true;
+      say('한 걸음 물러나 주세요. 하나, 둘, 셋.');
+      for(let n=3;n>0;n--){notice(n+'초');await new Promise(resolve=>setTimeout(resolve,1000));if(run!==cameraRun)return;}
+      if(!video.videoWidth){take.disabled=false;return notice('카메라 화면이 준비되면 다시 촬영해 주세요.');}
+      photo=await new Promise(resolve=>canvasFrame(video).toBlob(resolve,'image/jpeg',0.85));
+      if(run!==cameraRun)return;
+      stopCamera();
+      if(!photo)return capture();
+      confirmPhoto();
+    };
+  }catch(error){notice(error.message);}
+}
+function confirmPhoto(){
+  notice('');
+  const preview=URL.createObjectURL(photo);
+  content.innerHTML='<h2>사진과 처리 내용을 확인하세요</h2><img id="preview" alt="촬영한 증빙 사진"><p>'+picks.size+'개 · '+esc([...picks.values()].map(a=>a.name).join(', '))+'</p><footer><button id="submit">'+(kind==='out'?'반출 확정':transaction.items.some(a=>a.partial)?'부분 반납 확정':'반납 확정')+'</button><button class="secondary" id="retake">다시 찍기</button></footer>';
+  const img=document.getElementById('preview');
+  img.onload=img.onerror=()=>URL.revokeObjectURL(preview);img.src=preview;
+  const retake=document.getElementById('retake');
+  const submit=document.getElementById('submit');
+  retake.onclick=()=>{transaction.id=crypto.randomUUID();capture();};
+  submit.onclick=async()=>{
+    submit.disabled=retake.disabled=true;
+    const form=new FormData();
+    form.set('transaction',JSON.stringify(transaction));form.set('photo',photo,'evidence.jpg');
+    try{
+      const result=await api('commit',{method:'POST',body:form});
+      const title=kind==='out'?'반출 완료':result.partial?'부분 반납 접수':'반납 완료';
+      content.innerHTML='<h2>'+title+'</h2><p>문자 · 작업자 '+esc(result.sms[0])+' / 관리자 '+esc(result.sms[1])+'</p><button id="exit">처음으로</button>';
+      document.getElementById('exit').onclick=home;
+      notice(''); say(title);
+      card=person=tools=kind=photo=transaction=null;picks.clear();
+    }catch(error){submit.disabled=false;notice(error.message+' · 같은 거래를 다시 시도할 수 있습니다.');}
+  };
+}
+addEventListener('pagehide',()=>{reader?.abort();stopCamera();});
+home();

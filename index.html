@@ -1191,6 +1191,10 @@ async function reloadData() {
   }
   catch (e) { dataLoadState = 'error'; DOC = DOC || normalizeDoc(lsGet('aam_gcs_cache') || seedDoc()); setSync('err', e.message); toast('데이터를 불러오지 못했어요 · ' + e.message, 'err'); }
   render(); if (DRAWER) renderDrawer();
+  if (dataLoadState==='ready' && new URLSearchParams(location.search).get('toolAdmin')==='1') {
+    const url=new URL(location.href); url.searchParams.delete('toolAdmin'); history.replaceState(null,'',url);
+    await enterToolAdmin();
+  }
   if (!$('app').classList.contains('hidden') && DOC) autoStartAudit();
   if (PENDING_ID) {
     const id = PENDING_ID; PENDING_ID = null;
@@ -1356,15 +1360,30 @@ function renderAssets() {
     </div>
     <div class="list-head"><span id="asset-count"></span>${fk ? `<span class="chip on" onclick="setFilter('all')">${fk} ✕</span>` : ''}</div>
   </div>
+  ${UI.toolAdmin&&UI.cat==='공기구'?'<button class="btn" onclick="openToolSmsHistory()">공도구 문자 발송 기록</button>':''}
   <div id="tool-filters">${UI.cat==='자재'?materialFiltersHTML():toolFiltersHTML()}</div>
   <div id="sel-bar"></div>
   <div id="asset-list"></div>`;
 }
-function openToolManagement() {
+function openToolManagement() { location.href='/tool-kiosk.html'; }
+async function enterToolAdmin() {
+  try { await apiRequest('/api/tools/admin'); }
+  catch(e) { toast('관리자 카드를 다시 대주세요 · '+e.message,'warn'); return; }
+  UI.toolAdmin=true;
   Object.assign(UI, { cat:'공기구', item:'전체', loc:'전체', filter:'all', toolFilter:'all', q:'', mode:'list' });
   UI.sel.clear();
   render();
   $('tool-management')?.focus();
+}
+async function openToolSmsHistory() {
+  try {
+    const {transactions:rows,reminders}=await (await apiRequest('/api/tools/admin-sms')).json();
+    openModal(`<div class="m-head"><h2>최근 공도구 문자 발송</h2><button class="icon-btn" onclick="closeModal()" aria-label="닫기">×</button></div><div class="m-body">${rows.map(r=>`<p>${esc(fmtAt(r.at))} · ${esc(r.name)} · ${r.kind==='out'?'반출':'반납'}<br>작업자 ${esc(r.sms[0])} / 관리자 ${esc(r.sms[1])}</p>`).join('')||'발송 기록이 없습니다.'}<h3>미반납 안내</h3>${reminders.map(r=>`<p>${esc(fmtAt(r.at))} · ${esc(r.recipient)} · ${esc(r.state)}</p>`).join('')||'최근 미반납 문자 기록이 없습니다.'}</div>`);
+  } catch(e) { toast(e.message,'warn'); }
+}
+function toolEvidence(path,label) {
+  if(!/^photos\/tool-evidence\/[a-f0-9-]{36}\.jpg$/.test(path||''))return '';
+  return `<small><a href="/api/files/${esc(path)}" target="_blank" rel="noopener">${label}</a></small>`;
 }
 function closeHeaderMenu() { $('header-more-menu').classList.remove('open'); document.querySelector('.header-more>button')?.setAttribute('aria-expanded', 'false'); }
 function assetFilterItems() {
@@ -1532,7 +1551,7 @@ function toolHistoryRows(a){
   const loans=history.filter(e=>e.kind==='out');
   return loans.map(e=>{
     const r=e.returned,missing=toolMissing(a).find(m=>m.loan.id===e.id);
-    return `<tr><td>${esc(e.actualDate||fmtAt(e.at))}<small>사용자 ${esc(e.borrower)}<br>장소 ${esc(e.place)}<br>반납 예정 ${esc(e.due||'미정')}<br>인계 ${esc(e.operator||'미기록')}</small>${e.kit?.length?`<small>${esc(kitText(e.kit))}</small>`:e.components?`<small>기존 구성품 메모: ${esc(e.components)}</small>`:''}${e.note?`<small>${esc(e.note)}</small>`:''}${e.actualDate?`<small>시스템 등록 ${esc(fmtAt(e.at))}</small>`:''}${e.cancelled?`<small>취소: ${esc(e.cancelled.reason)}</small>`:''}</td><td>${r?`${esc(fmtAt(r.at))}<small>반납자 ${esc(r.person)}<br>확인자 ${esc(r.operator)}<br>${r.toRepair?'반입 후 수리':'창고 보관'} · ${esc(r.place)}<br>상태 ${esc(r.status)}${r.toRepair?'<br>수리 장소 '+esc(r.repairPlace||'미기록'):''}</small>${r.kit?.length?`<small>${esc(kitText(r.kit))}</small>`:r.components?`<small>${esc(r.components)}</small>`:''}${r.note?`<small>${esc(r.note)}</small>`:''}${missing?`<small class="tool-missing">미반납: ${esc(kitText(missing.items))}</small>`:e.kit?.length?'<small>구성품 회수 완료</small>':''}${(e.recoveries||[]).map(v=>`<small>${esc(fmtAt(v.at))} 추가 회수 · ${esc(kitText(v.kit))}${v.cancelled?' (정정 취소)':''}</small>`).join('')}`:e.cancelled?'취소된 반출':`<b>미반납</b>${a.tool?.eventId===e.id&&toolDays(a)<0?`<p class="tool-alert">${-toolDays(a)}일 지연</p>`:''}`}</td></tr>`;
+    return `<tr><td>${esc(e.actualDate||fmtAt(e.at))}<small>사용자 ${esc(e.borrower)}<br>장소 ${esc(e.place)}<br>반납 예정 ${esc(e.due||'미정')}<br>인계 ${esc(e.operator||'미기록')}${e.phone?' · '+esc(e.phone):''}</small>${toolEvidence(e.photoPath,'반출 사진')}${e.kit?.length?`<small>${esc(kitText(e.kit))}</small>`:e.components?`<small>기존 구성품 메모: ${esc(e.components)}</small>`:''}${e.note?`<small>${esc(e.note)}</small>`:''}${e.actualDate?`<small>시스템 등록 ${esc(fmtAt(e.at))}</small>`:''}${e.cancelled?`<small>취소: ${esc(e.cancelled.reason)}</small>`:''}</td><td>${r?`${esc(fmtAt(r.at))}<small>반납자 ${esc(r.person)}<br>확인자 ${esc(r.operator)}<br>${r.toRepair?'반입 후 수리':'창고 보관'} · ${esc(r.place)}<br>상태 ${esc(r.status)}${r.toRepair?'<br>수리 장소 '+esc(r.repairPlace||'미기록'):''}</small>${toolEvidence(r.photoPath,'반납 사진')}${r.kit?.length?`<small>${esc(kitText(r.kit))}</small>`:r.components?`<small>${esc(r.components)}</small>`:''}${r.note?`<small>${esc(r.note)}</small>`:''}${missing?`<small class="tool-missing">미반납: ${esc(kitText(missing.items))}</small>`:e.kit?.length?'<small>구성품 회수 완료</small>':''}${(e.recoveries||[]).map(v=>`<small>${esc(fmtAt(v.at))} 추가 회수 · ${esc(kitText(v.kit))}${v.cancelled?' (정정 취소)':''}</small>`).join('')}`:e.cancelled?'취소된 반출':`<b>미반납</b>${a.tool?.eventId===e.id&&toolDays(a)<0?`<p class="tool-alert">${-toolDays(a)}일 지연</p>`:''}`}</td></tr>`;
   }).join('')||'<tr><td colspan="2">반출·반납 기록 없음</td></tr>';
 }
 function toolDetail(a){
@@ -4183,7 +4202,7 @@ function showInstall() {
   box.innerHTML = h; box.classList.remove('hidden');
 }
 
-const BUILD = '2026-12-09g';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
+const BUILD = '2026-12-15a';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
 async function checkUpdate() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'reload' })).text();

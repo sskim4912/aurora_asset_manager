@@ -65,7 +65,7 @@ async function login(request, env) {
   const age = 30 * 86400, value = (Date.now() + age * 1000) + '.' + crypto.randomUUID();
   return json({ ok: true }, 200, { 'Set-Cookie': cookie(value + '.' + b64(await crypto.subtle.sign('HMAC', await sessionKey(env), enc.encode(value))), remember ? age : null) });
 }
-async function data(request, env) {
+async function data(request, env, kioskWrite = false) {
   if (request.method === 'GET') {
     const meta = await (await checked(await gcs(env, '/o/assets.json'))).json();
     const r = await checked(await gcs(env, '/o/assets.json?alt=media&generation=' + meta.generation));
@@ -96,6 +96,7 @@ async function data(request, env) {
       if(hash!==command.contentHash)fail(400,'엑셀 검토 내용이 변경되었습니다. 파일을 다시 올려 확인해 주세요');
     }
   }
+  if (!kioskWrite && JSON.stringify(doc.toolTransactions||{}) !== JSON.stringify(previous.toolTransactions||{})) fail(400,'공도구 거래 원장을 변경할 수 없습니다');
   try{globalThis.MaterialCore.validateTransition(previous,doc);}catch(error){fail(400,error.message);}
   // 현재 세대를 백업한 뒤 조건부 쓰기: 다른 기기의 변경을 덮어쓰지 않는다.
   if (generation !== '0') {
@@ -125,14 +126,208 @@ async function photo(request, env, pathname) {
   }
   const result = await (await checked(r)).json(); return json({ ok: true, generation: result.generation, md5Hash: result.md5Hash });
 }
+/* 개인 NFC의 NDEF 텍스트에는 발급된 임의 토큰만 넣는다. */
+const toolTokenPattern = /^[a-f0-9]{64}$/;
+const toolPhone = value => /^(?:010\d{8}|01[16789]\d{7,8})$/.test(value || '');
+const toolDay = at => new Date(at + 9 * 3600000).toISOString().slice(0, 10);
+const toolLoan = a => (a.toolHistory || []).find(e => e.kind === 'out' && e.id === a.tool?.eventId && !e.returned && !e.cancelled);
+const toolMissingParts = e => (e.kit || []).map(k => ({
+  ...k,
+  qty: k.qty - (e.returned?.kit?.find(p => p.id === k.id)?.qty || 0)
+    - (e.recoveries || []).filter(r => !r.cancelled).reduce((n, r) => n + (r.kit.find(p => p.id === k.id)?.qty || 0), 0)
+})).filter(k => k.qty > 0);
+async function toolPerson(request, env, card) {
+  if (!env.TOOL_CARDS_JSON) fail(503, '개인 NFC 카드 등록 설정이 필요합니다');
+  let roster;
+  try { roster = JSON.parse(env.TOOL_CARDS_JSON); } catch { fail(503, '개인 NFC 카드 설정을 확인해 주세요'); }
+  const token = card || request.headers.get('Authorization')?.slice(7);
+  if (!toolTokenPattern.test(token || '')) fail(401, '등록된 개인 카드를 대주세요');
+  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(token)))].map(n => n.toString(16).padStart(2, '0')).join('');
+  const person = roster[hash];
+  if (!person?.id || !person.name || !toolPhone(person.phone) || !['admin','worker'].includes(person.role)) fail(401, '등록된 개인 카드를 대주세요');
+  return person;
+}
+async function currentToolDoc(env) {
+  const meta = await (await checked(await gcs(env, '/o/assets.json'))).json();
+  const doc = await (await checked(await gcs(env, '/o/assets.json?alt=media&generation=' + meta.generation))).json();
+  return { doc, generation: meta.generation };
+}
+function kioskTools(doc, person, kind) {
+  return doc.assets.filter(a => a.category === '공기구' && !a.out).flatMap(a => {
+    const loan = toolLoan(a);
+    if (kind === 'return' ? loan?.workerId !== person.id : a.tool?.state !== 'stored' || (a.toolHistory || []).some(e => e.kind === 'out' && !e.cancelled && e.returned && toolMissingParts(e).length)) return [];
+    return [{id:a.id, name:[a.item,a.model].filter(Boolean).join(' · '), kit:kind === 'return' ? (loan.kit || []).filter(k => k.qty > 0) : a.toolKit || [], status:a.status, stamp:a.tool?.eventId, loanId:loan?.id}];
+  });
+}
+async function kioskRoute(request, env, ctx, path) {
+  if (path === '/api/tools/card' && request.method === 'POST') {
+    const { card } = await request.json();
+    if (!toolTokenPattern.test(card || '')) fail(401, '등록된 개인 카드를 대주세요');
+    const person = await toolPerson(request, env, card);
+    if (person.role !== 'admin') return json({ name:person.name, role:person.role });
+    const value='tool-admin.'+(Date.now()+15*60000)+'.'+crypto.randomUUID();
+    const signature=b64(await crypto.subtle.sign('HMAC',await sessionKey(env),enc.encode(value)));
+    return json({name:person.name,role:person.role},200,{'Set-Cookie':'__Host-aurora-tools='+value+'.'+signature+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=900'});
+  }
+  if (request.method==='GET' && ['/api/tools/admin','/api/tools/admin-sms'].includes(path)) {
+    const value=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)__Host-aurora-tools=(tool-admin\.\d+\.[a-f0-9-]+)\.([a-z0-9_-]+)(?:;|$)/i);
+    if (!value || Number(value[1].split('.')[1])<=Date.now() || !await authed(request,env)
+      || !await crypto.subtle.verify('HMAC',await sessionKey(env),Uint8Array.from(atob(value[2].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),enc.encode(value[1]))) fail(401,'관리자 카드와 Aurora 로그인이 필요합니다');
+    if(path.endsWith('/admin'))return json({ok:true});
+    const {doc}=await currentToolDoc(env);
+    const recent=Object.values(doc.toolTransactions||{}).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,15);
+    const transactions=await Promise.all(recent.map(async e=>({at:e.at,name:e.name,kind:e.kind,sms:await toolSmsStates(env,e.id)})));
+    const dates=[toolDay(Date.now()),toolDay(Date.now()-86400000)];
+    const reminders=await Promise.all(dates.map(async date=>{
+      const r=await (await checked(await gcs(env,'/o?maxResults=40&prefix='+encodeURIComponent('tool-sms/'+date+'-')))).json();
+      return Promise.all((r.items||[]).map(async item=>{
+        const detail=await (await checked(await gcs(env,'/o/'+encodeURIComponent(item.name)+'?alt=media'))).json();
+        return {at:detail.at,recipient:item.name.endsWith('-worker.json')?'작업자':'관리자',state:detail.state};
+      }));
+    }));
+    return json({transactions,reminders:reminders.flat()});
+  }
+  const person = await toolPerson(request, env);
+  if (person.role !== 'worker') fail(403, '작업자 카드가 필요합니다');
+  const { doc, generation } = await currentToolDoc(env);
+  if (path === '/api/tools/sms' && request.method === 'GET') {
+    const id=new URL(request.url).searchParams.get('id');
+    if (!/^[a-f0-9-]{36}$/.test(id||'') || doc.toolTransactions?.[id]?.workerId!==person.id) fail(404,'거래를 찾을 수 없습니다');
+    return json({sms:await toolSmsStates(env,id)});
+  }
+  if (path === '/api/tools/list' && request.method === 'GET') return json({
+    out:kioskTools(doc,person,'out'),
+    return:kioskTools(doc,person,'return'),
+    missing:doc.assets.filter(a=>a.category==='공기구'&&!a.out).flatMap(a=>(a.toolHistory||[])
+      .filter(e=>e.kind==='out'&&!e.cancelled&&e.returned&&e.workerId===person.id)
+      .flatMap(e=>toolMissingParts(e).map(p=>({id:a.id,name:p.name,qty:p.qty}))))
+  });
+  if (path !== '/api/tools/commit' || request.method !== 'POST') fail(404, '요청을 찾을 수 없어요');
+  const form = await request.formData();
+  let transaction;
+  try { transaction = JSON.parse(form.get('transaction')); } catch { fail(400, '거래 정보를 확인해 주세요'); }
+  const { id, kind, items } = transaction || {};
+  if (!/^[a-f0-9-]{36}$/.test(id || '') || !['out','return'].includes(kind) || !Array.isArray(items) || !items.length || items.length > 50 || new Set(items.map(x=>x?.id)).size !== items.length) fail(400, '스캔 목록을 확인해 주세요');
+  doc.toolTransactions ||= {};
+  const prior = doc.toolTransactions[id];
+  if (prior) {
+    if (prior.workerId !== person.id || prior.kind !== kind) fail(409, '이미 처리된 거래입니다');
+    return json({partial:prior.partial, sms:await toolSmsStates(env,id)});
+  }
+  const image = form.get('photo');
+  if (!image?.arrayBuffer || image.size > 5*1024*1024) fail(400, '촬영한 사진을 확인해 주세요');
+  const bytes = new Uint8Array(await image.arrayBuffer());
+  if (bytes.length < 5 || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255 || bytes.at(-2) !== 255 || bytes.at(-1) !== 217) fail(400, '촬영한 JPEG 사진이 필요합니다');
+  const available = new Map(kioskTools(doc,person,kind).map(a=>[a.id,a]));
+  const now = new Date().toISOString(), today = toolDay(Date.now());
+  const photoPath = 'photos/tool-evidence/' + id + '.jpg';
+  const records = [];
+  let partial = false;
+  for (const item of items) {
+    const entry = available.get(item?.id);
+    if (!entry || entry.stamp !== item.stamp) fail(409, '공도구 상태가 바뀌었습니다. 목록을 다시 확인해 주세요');
+    if (!Array.isArray(item.counts) || item.counts.length !== entry.kit.length) fail(400, '부속품 수량을 확인해 주세요');
+    const kit = entry.kit.map((k,i)=>{
+      const qty = item.counts[i];
+      if (!Number.isInteger(qty) || qty < 0 || qty > k.qty || (kind === 'out' && qty !== k.qty)) fail(400, k.name+' 수량을 확인해 주세요');
+      return {...k,qty};
+    });
+    const a = doc.assets.find(a=>a.id===entry.id);
+    const e = {id:id+'-'+a.id,kind,at:now,operator:'공도구 키오스크',place:a.location||'공구실',before:structuredClone(a.tool),beforeStatus:a.status,photoPath};
+    if (kind === 'out') {
+      Object.assign(e,{borrower:person.name,workerId:person.id,phone:person.phone,actualDate:today,due:today,kit});
+      a.tool = {...a.tool,state:'out',eventId:e.id,at:now,borrower:person.name,due:today,actualDate:today,place:e.place,note:''};
+    } else {
+      if (!['상','중','하'].includes(item.status)) fail(400, '반납 상태를 선택해 주세요');
+      e.partial = kit.some((k,i)=>k.qty<entry.kit[i].qty);
+      if (e.partial && item.partial !== true) fail(400, '부분 반납 여부를 확인해 주세요');
+      partial ||= e.partial;
+      const loan = toolLoan(a);
+      e.loanId = loan.id;
+      loan.returned = {at:now,person:person.name,operator:e.operator,place:e.place,status:item.status,kit,photoPath};
+      a.status=item.status;
+      a.tool = {...a.tool,state:'stored',eventId:e.id,at:now,borrower:'',due:'',actualDate:'',place:e.place,note:''};
+    }
+    a.toolHistory ||= [];
+    a.toolHistory.unshift(e);
+    a.updatedAt = now;
+    records.push(entry.name);
+  }
+  const pic = await gcs(env, '/o?uploadType=media&name='+encodeURIComponent(photoPath)+'&ifGenerationMatch=0',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:bytes},true);
+  if (pic.status === 412) {
+    const old = await (await checked(await gcs(env,'/o/'+encodeURIComponent(photoPath)+'?alt=media'))).arrayBuffer();
+    if (b64(await crypto.subtle.digest('SHA-256',old)) !== b64(await crypto.subtle.digest('SHA-256',bytes))) fail(409,'이 거래에 이미 다른 사진이 저장됐습니다');
+  } else await checked(pic);
+  const entry={id,workerId:person.id, name:person.name, phone:person.phone,kind,at:now,partial,records};
+  doc.toolTransactions[id]=entry;
+  await data(new Request(request.url,{method:'PUT',headers:{'X-Generation':generation},body:JSON.stringify(doc)}),env,true);
+  if(ctx)ctx.waitUntil(sendToolTransaction(env,entry));
+  const smsReady=env.SOLAPI_API_KEY&&env.SOLAPI_API_SECRET&&toolPhone(env.SOLAPI_FROM);
+  return json({partial,sms:[smsReady?'발송 요청':'발송 설정 필요',smsReady&&toolPhone(env.TOOL_ADMIN_PHONE)?'발송 요청':'발송 설정 필요']});
+}
+async function toolSmsStates(env,id) {
+  return Promise.all(['worker','admin'].map(async role=>{
+    const r=await gcs(env,'/o/'+encodeURIComponent('tool-sms/'+id+'-'+role+'.json')+'?alt=media');
+    return r.ok ? (await r.json()).state : '발송 대기';
+  }));
+}
+async function sendToolSms(env,key,to,message) {
+  if (!env.SOLAPI_API_KEY || !env.SOLAPI_API_SECRET || !toolPhone(env.SOLAPI_FROM) || !toolPhone(to)) return;
+  const name=encodeURIComponent('tool-sms/'+key+'.json');
+  const write=(state,generation)=>gcs(env,'/o?uploadType=media&name='+name+'&ifGenerationMatch='+generation,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state,at:new Date().toISOString()})},true);
+  const claim=await write('발송 중',0);
+  if (claim.status===412) return;
+  const {generation}=await (await checked(claim)).json();
+  const date=new Date().toISOString(),salt=crypto.randomUUID();
+  const k=await crypto.subtle.importKey('raw',enc.encode(env.SOLAPI_API_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const signature=[...new Uint8Array(await crypto.subtle.sign('HMAC',k,enc.encode(date+salt)))].map(n=>n.toString(16).padStart(2,'0')).join('');
+  let state='발송 결과 확인 필요';
+  try {
+    const result=await fetch('https://api.solapi.com/messages/v4/send',{method:'POST',headers:{Authorization:'HMAC-SHA256 apiKey='+env.SOLAPI_API_KEY+', date='+date+', salt='+salt+', signature='+signature,'Content-Type':'application/json'},body:JSON.stringify({message:{to,from:env.SOLAPI_FROM,text:message}}),signal:AbortSignal.timeout(8000)});
+    state=result.ok?'발송 접수':'발송 실패';
+  } finally { await checked(await write(state,generation)); }
+}
+async function sendToolTransaction(env,t) {
+  const time=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'short',timeStyle:'short'}).format(new Date(t.at));
+  const what=t.kind==='out'?'반출 완료':t.partial?'부분 반납 접수':'반납 완료';
+  const text='[Aurora] '+t.name+' '+what+' '+time+' · '+t.records.join(', ').slice(0,230)+' · '+t.records.length+'개'+(t.kind==='out'?' · 반납 예정 16:00':'');
+  await Promise.allSettled([sendToolSms(env,t.id+'-worker',t.phone,text),sendToolSms(env,t.id+'-admin',env.TOOL_ADMIN_PHONE,text)]);
+}
+async function scheduledTools(env,at) {
+  if (!env.SOLAPI_API_KEY || !env.SOLAPI_API_SECRET) return;
+  const {doc}=await currentToolDoc(env);
+  const hour=new Date(at+9*3600000).getUTCHours();
+  if ((hour===16 || hour===9) && new Date(at).getUTCMinutes()===0) {
+    const today=toolDay(at), groups=new Map();
+    for(const a of doc.assets.filter(a=>a.category==='공기구'&&!a.out)) for(const e of a.toolHistory||[]) {
+      if(e.kind!=='out'||e.cancelled||!e.workerId||!e.due||e.due>today||(hour===9&&e.due===today))continue;
+      const parts=e.returned?toolMissingParts(e):[];
+      if(e.returned&&!parts.length)continue;
+      const group=groups.get(e.workerId)||{phone:e.phone,name:e.borrower,items:[]};
+      group.items.push(a.id+(parts.length?' '+parts.map(p=>p.name+' '+p.qty+'개').join(', '):''));
+      groups.set(e.workerId,group);
+    }
+    for(const [worker,group] of groups) {
+      const text='[Aurora] '+group.name+' 미반납 '+group.items.join(', ').slice(0,230)+' · 공구실에 반납해 주세요.';
+      const key=today+'-'+hour+'-'+worker;
+      await Promise.allSettled([sendToolSms(env,key+'-worker',group.phone,text),sendToolSms(env,key+'-admin',env.TOOL_ADMIN_PHONE,text)]);
+    }
+  }
+  for(const t of Object.values(doc.toolTransactions||{}).filter(t=>Date.parse(t.at)>at-86400000)) {
+    if ((await toolSmsStates(env,t.id)).includes('발송 대기')) await sendToolTransaction(env,t);
+  }
+}
+
 export default {
-  async fetch(request, env) {
+  scheduled(event, env, ctx) { ctx.waitUntil(scheduledTools(env,event.scheduledTime)); },
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
       if (!['GET', 'HEAD'].includes(request.method) && request.headers.get('Origin') !== url.origin) fail(403, '이 사이트에서 다시 요청해 주세요');
       if (url.pathname === '/api/login' && request.method === 'POST') return await login(request, env);
       if (url.pathname === '/api/logout' && request.method === 'POST') return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0) });
+      if (url.pathname.startsWith('/api/tools/')) return await kioskRoute(request,env,ctx,url.pathname);
       if (!await authed(request, env)) fail(401, '다시 로그인해 주세요');
       if (url.pathname === '/api/session' && request.method === 'GET') return json({ ok: true });
       if (url.pathname === '/api/status' && request.method === 'GET') {
