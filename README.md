@@ -32,6 +32,8 @@ GitHub의 기존 `assets.json`, `photos/`, `key.json`은 이전 보관본입니�
 
 ### 공도구 키오스크
 
-공도구 관리 버튼은 `/tool-kiosk.html`을 엽니다. 개인 카드에는 Web NFC에서 읽을 수 있는 NDEF 텍스트 레코드로 무작위 32바이트 토큰의 소문자 16진수 표현을 기록합니다. 카드 토큰의 SHA-256 16진수 해시를 키로 하고 `id`, `name`, `phone`, `role`(`worker` 또는 `admin`)을 값으로 하는 JSON 사전을 Worker Secret `TOOL_CARDS_JSON`에 등록합니다. 분실 카드는 사전에서 삭제합니다. 관리자 화면에는 기존 Aurora 로그인도 필요합니다. Web NFC는 지원 Android Chrome 기기에서 확인합니다. 공도구는 기존 Aurora QR 라벨을 사용하며, 반출 가능한 공구는 창고 보관을 확인해 둡니다.
+공도구 관리 버튼은 `/tool-kiosk.html`을 엽니다. 개인 카드에는 NFC 쓰기 앱의 URL 레코드로 `https://aurora-asset-manager.sskim4912.workers.dev/tool-kiosk.html#card=<카드 토큰>`을 기록합니다. 카드 토큰은 무작위 32바이트의 소문자 16진수 표현입니다. 아이폰은 화면을 깨운 상태에서 휴대폰 상단을 카드에 대고 NFC 알림을 눌러 엽니다. Android Chrome은 키오스크의 NFC 읽기 버튼으로 URL 카드와 기존 텍스트 카드를 모두 읽습니다. 기존 카드의 토큰을 유지하면서 레코드만 URL로 바꾸면 서버 등록을 유지할 수 있습니다.
+
+카드 토큰의 SHA-256 16진수 해시를 키로 하고 `id`, `name`, `phone`, `role`(`worker` 또는 `admin`)을 값으로 하는 JSON 사전을 Worker Secret `TOOL_CARDS_JSON`에 등록합니다. 카드 URL은 로그인 자격 정보로 취급합니다. 분실 카드는 사전에서 삭제합니다. 관리자 화면에는 기존 Aurora 로그인도 필요합니다. 공도구는 기존 Aurora QR 라벨을 사용하며, 반출 가능한 공구는 창고 보관을 확인해 둡니다.
 
 Worker Secret `SOLAPI_API_KEY`, `SOLAPI_API_SECRET`, `SOLAPI_FROM`, `TOOL_ADMIN_PHONE`에 기존 솔라피 발신 설정을 연결합니다. 번호는 하이픈 없는 국내 휴대전화 번호입니다. 서울 시각 기준 16:00과 다음 날 09:00에 남은 미반납 건을 확인합니다. 발송 응답이 불명확한 건은 상태 확인이 필요하며 자동으로 재전송하지 않습니다. 운영에서 NFC 카드와 테스트 수신번호로 실제 발송과 증빙 접근을 확인합니다.

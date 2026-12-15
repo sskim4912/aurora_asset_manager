@@ -24,38 +24,74 @@ async function api(path, options = {}) {
   if (!response.ok) throw Error(data.error || '서버 연결을 확인해 주세요');
   return data;
 }
+const validCardToken = value => /^[a-f0-9]{64}$/.test(value);
+function cardFromUrl(value) {
+  try {
+    const url = new URL(value);
+    if (url.origin !== location.origin || url.pathname !== '/tool-kiosk.html') return '';
+    const token = new URLSearchParams(url.hash.slice(1)).get('card') || '';
+    return validCardToken(token) ? token : '';
+  } catch {
+    return '';
+  }
+}
+async function authenticateCard(token) {
+  content.innerHTML = '<h1>개인 카드를 확인하는 중입니다</h1>';
+  notice('');
+  try {
+    person = await api('card', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({card:token})
+    });
+    if (person.role === 'admin') {
+      location.replace('/?toolAdmin=1');
+      return;
+    }
+    card = token;
+    tools = await api('list');
+    workMenu();
+  } catch (error) {
+    home();
+    notice(error.message);
+  }
+}
 function home() {
   reader?.abort(); stopCamera(); card=person=tools=kind=photo=transaction=null; picks.clear(); notice('');
-  content.innerHTML='<h1>개인 NFC 카드를 대주세요</h1><button id="read">NFC 읽기 시작</button>';
-  document.getElementById('read').onclick = async event => {
-    if (!window.NDEFReader) return notice('Web NFC를 지원하는 Android Chrome 기기가 필요합니다.');
+  content.innerHTML = '<h1>개인 NFC 카드를 대주세요</h1>' +
+    (window.NDEFReader ? '<button id="read">NFC 읽기 시작</button>' : '') +
+    '<p>아이폰에서는 화면을 깨운 뒤, 휴대폰 상단을 개인 카드에 대고 Aurora 알림을 누르세요. Aurora 주소가 기록된 개인 카드가 필요합니다.</p>';
+  const read = document.getElementById('read');
+  if (!read) return;
+  read.onclick = async () => {
     reader?.abort();
     reader = new AbortController();
     const controller = reader;
     const nfc = new NDEFReader();
-    event.currentTarget.disabled=true;
+    read.disabled = true;
     try {
       await nfc.scan({signal:controller.signal});
       say('개인 카드를 대주세요');
       notice('카드를 가까이 대주세요.');
       nfc.onreadingerror=()=>notice('카드를 읽지 못했습니다. 다시 대주세요.');
-      nfc.onreading=async ({message})=>{
-        const record=message.records.find(r=>r.recordType==='text'&&r.data);
-        const token=record ? new TextDecoder(record.encoding||'utf-8').decode(record.data).trim() : '';
-        if (!/^[a-f0-9]{64}$/.test(token)) return notice('등록된 개인 NFC 카드를 대주세요.');
-        controller.abort();
-        try {
-          person=await api('card',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({card:token})});
-          if (person.role==='admin') {
-            location.replace('/?toolAdmin=1');
-            return;
-          }
-          card=token;
-          tools=await api('list');
-          workMenu();
-        } catch(error) { home(); notice(error.message); }
+      nfc.onreading = ({message}) => {
+        if (controller.signal.aborted) return;
+        for (const record of message.records) {
+          if (!record.data || !['url','text'].includes(record.recordType)) continue;
+          const value = new TextDecoder(record.encoding || 'utf-8').decode(record.data).trim();
+          const token = record.recordType === 'url' ? cardFromUrl(value) : validCardToken(value) ? value : '';
+          if (!token) continue;
+          controller.abort();
+          void authenticateCard(token);
+          return;
+        }
+        notice('등록된 개인 NFC 카드를 대주세요.');
       };
-    } catch(error) { home(); notice('NFC 연결을 확인해 주세요. '+error.message); }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      home();
+      notice('NFC 연결을 확인해 주세요. '+error.message);
+    }
   };
 }
 function workMenu() {
@@ -210,4 +246,9 @@ function confirmPhoto(){
   };
 }
 addEventListener('pagehide',()=>{reader?.abort();stopCamera();});
-home();
+const initialCard = cardFromUrl(location.href);
+if (new URLSearchParams(location.hash.slice(1)).has('card')) {
+  history.replaceState(history.state, '', location.pathname + location.search);
+}
+if (initialCard) void authenticateCard(initialCard);
+else home();
