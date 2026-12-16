@@ -1391,8 +1391,8 @@ function renderToolDashboard(toolbar) {
     <div id="tool-sms-view" hidden></div>
     <div id="tool-inventory-view">
     <header class="tool-heading"><h1 id="tool-dashboard-title" tabindex="-1">${UI.toolFilter==='unreturned'?'미반납 현황':'공구 현황'}</h1><span class="tool-badge">자동 미반납 알림 · 16시 / 다음 날 09시</span></header>
-    <details id="tool-overview-disclosure" class="tool-disclosure" ${(lsGet(UI.toolFilter==='unreturned'?'aam_tool_unreturned_overview_closed':'aam_tool_overview_closed') ?? (UI.toolFilter==='unreturned'))?'':'open'}
-      ontoggle="lsSet(this.dataset.foldKey,!this.open)" data-fold-key="${UI.toolFilter==='unreturned'?'aam_tool_unreturned_overview_closed':'aam_tool_overview_closed'}">
+    <details id="tool-overview-disclosure" class="tool-disclosure" ${lsGet('aam_tool_overview_closed')?'':'open'}
+      ontoggle="lsSet('aam_tool_overview_closed',!this.open)">
       <summary>공구 현황 요약·검색 <span class="tool-disclosure-state"></span></summary>
     <div class="tool-metrics">${metrics.map(([label,count,filter])=>`<button class="btn tool-panel" type="button" data-metric="${filter}" onclick="setToolFilter('${filter}')"><span class="tool-metric-label">${label}</span><strong>${count}<span>개</span></strong></button>`).join('')}</div>
     <section class="tool-panel tool-search">
@@ -1405,6 +1405,11 @@ function renderToolDashboard(toolbar) {
     <section class="tool-panel tool-list-panel">
       <div class="tool-heading"><h2 id="tool-inventory-list-title">공구 대여·반납 현황</h2><span id="asset-count"></span></div>
       <div id="tool-filters">${toolFiltersHTML()}</div><div id="sel-bar"></div><div id="asset-list" ${UI.mode==='list'?'class="tool-list-scroll" role="region" aria-labelledby="tool-inventory-list-title" tabindex="0"':''}></div>
+      <details id="tool-reminder-slot" class="tool-disclosure" ${UI.toolFilter==='unreturned'&&UI.mode==='list'?'':'hidden'}
+        ${lsGet('aam_tool_reminders_open')?'open':''} ontoggle="lsSet('aam_tool_reminders_open',this.open)">
+        <summary>작업자별 미반납 문자 <span class="tool-disclosure-state"></span></summary>
+        <div id="tool-reminders" class="tool-list-scroll tool-reminder-scroll" role="region" aria-label="작업자별 미반납 문자" tabindex="0"></div>
+      </details>
     </section>
     </div>
   </div>
@@ -1433,15 +1438,12 @@ function showToolInventory(filter) {
   closeModal(); closeDrawer();
   $('tool-sms-view').hidden=true;
   $('tool-inventory-view').hidden=false;
-  if(UI.mode==='map' && filter==='unreturned') {
+  if(UI.mode==='map') {
     UI.mode='list';
     UI.toolFilter=filter;
     render();
     return;
   }
-  const overview=$('tool-overview-disclosure');
-  overview.dataset.foldKey=filter==='unreturned'?'aam_tool_unreturned_overview_closed':'aam_tool_overview_closed';
-  overview.open=!(lsGet(overview.dataset.foldKey) ?? (filter==='unreturned'));
   setToolFilter(filter);
 }
 async function openToolSmsHistory() {
@@ -1517,11 +1519,23 @@ function applyAssetFilters() {
 }
 function afterAssets() {
   if (UI.mode === 'map') initMainMap(); else updateAssetList();
-  for (const button of document.querySelectorAll('[data-tool-nav]')) {
-    if (button.dataset.toolNav === (UI.toolFilter==='unreturned'?'unreturned':'all')) button.setAttribute('aria-current','page');
-    else button.removeAttribute('aria-current');
+  const section=isToolPage() ? new URLSearchParams(location.search).get('tools')||'all'
+    : UI.toolFilter==='unreturned'?'unreturned':'all';
+  const title=$('tool-dashboard-title');
+  if(title)title.textContent=section==='unreturned'?'미반납 현황':'공구 현황';
+  for (const link of document.querySelectorAll('[data-tool-nav]')) {
+    if (link.dataset.toolNav === section) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
   }
-  void loadToolReminders();
+  const reminders=$('tool-reminder-slot');
+  if(reminders) {
+    reminders.hidden=UI.mode!=='list'||UI.toolFilter!=='unreturned';
+    if(!reminders.hidden) {
+      const panel=$('tool-reminders');
+      delete panel.dataset.loaded;
+      void loadToolReminders(panel);
+    }
+  }
 }
 function refreshList() { UI.sel.clear(); const el=$('tool-filters');if(el)el.innerHTML=UI.cat==='자재'?materialFiltersHTML():toolFiltersHTML(); afterAssets(); }
 function filteredAssets() {
@@ -1640,15 +1654,13 @@ function toolMatches(a,k){return k==='all'||(k==='unreturned'?(toolState(a)==='o
 function setToolFilter(key){
   if(!['all','out','unreturned','stored'].includes(key))return;
   UI.toolFilter=key;
-  const title=$('tool-dashboard-title');
-  if(title)title.textContent=key==='unreturned'?'미반납 현황':'공구 현황';
   refreshList();
 }
 function toolFiltersHTML(){
   if(UI.cat!=='공기구')return '';
   const assets=DOC.assets.filter(a=>isTool(a)&&!a.out),count=k=>assets.filter(a=>toolMatches(a,k)).length;
   const filters=[['all','전체'],['out','반출 중'],['unreturned','미반납'],...(UI.toolFilter==='stored'?[['stored','창고 보관']]:[])];
-  return `<div class="tool-filters tool-filters-simple">${filters.map(([k,t])=>`<button class="chip ${UI.toolFilter===k?'on':''}" onclick="setToolFilter('${k}')" aria-pressed="${UI.toolFilter===k}">${t} ${count(k)}</button>`).join('')}</div>${UI.toolFilter==='unreturned'&&UI.mode==='list'?`<details class="tool-disclosure" ${lsGet('aam_tool_reminders_closed')?'':'open'} ontoggle="lsSet('aam_tool_reminders_closed',!this.open)"><summary>작업자별 미반납 문자 <span class="tool-disclosure-state"></span></summary><div id="tool-reminders" class="tool-list-scroll tool-reminder-scroll" role="region" aria-label="작업자별 미반납 문자" tabindex="0"></div></details>`:''}`;
+  return `<div class="tool-filters tool-filters-simple">${filters.map(([k,t])=>`<button class="chip ${UI.toolFilter===k?'on':''}" onclick="setToolFilter('${k}')" aria-pressed="${UI.toolFilter===k}">${t} ${count(k)}</button>`).join('')}</div>`;
 }
 function toolReminderLabel(last) {
   return last ? fmtAt(last.at)+' · '+last.state : '발송 기록 없음';
