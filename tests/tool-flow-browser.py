@@ -116,6 +116,13 @@ with sync_playwright() as pw:
     page.get_by_role("link",name="미반납 현황",exact=True).click()
     expect(overview).to_have_attribute("open","")
     expect(page.get_by_role("heading",name="미반납 현황",exact=True)).to_be_visible()
+    empty_table = page.locator("#asset-list .tool-empty-table")
+    expect(empty_table.get_by_role("columnheader",name="관리번호")).to_be_visible()
+    expect(empty_table.get_by_text("미반납 공구가 없습니다.",exact=True)).to_be_visible()
+    empty_header = empty_table.get_by_role("columnheader",name="관리번호")
+    previous_direction = empty_header.get_attribute("aria-sort")
+    empty_table.get_by_role("button",name="관리번호").click()
+    expect(empty_header).to_have_attribute("aria-sort","descending" if previous_direction=="ascending" else "ascending")
     assert abs(list_header.bounding_box()["y"] - before) < 2
     expect(page.locator("#tool-reminders")).to_be_hidden()
     page.locator("#tool-reminder-slot > summary").click()

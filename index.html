@@ -6,7 +6,7 @@
 (function () { var NEW = 'https://aurora-asset-manager.sskim4912.workers.dev/'; if (NEW && location.hostname === 'sskim4912.github.io') location.replace(NEW + location.search + location.hash); })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#312e81">
-<link rel="stylesheet" href="/tool-ui.css?v=10">
+<link rel="stylesheet" href="/tool-ui.css?v=11">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -1608,7 +1608,10 @@ function updateAssetList() {
   const box = $('asset-list'); if (!box) return;
   if(UI.cat==='자재'){box.innerHTML=materialListHTML(list);return;}
   const leaseEmpty = !list.length && !UI.q && { lease: `<b>임대/임차 장비가 아직 없어요</b>비품을 눌러 [정보 수정] → 추가 정보 → 취득 구분에서 '임대/임차'를 고르면 여기에 모여요.`, leaseOut: '<b>반납한 임대/임차 장비가 없어요</b>' }[UI.filter];
-  if (!list.length && !leaseEmpty) { box.innerHTML = `<div class="card empty"><b>해당하는 자산이 없어요</b>검색어나 필터를 바꿔 보세요</div>`; return; }
+  const emptyUnreturned = !list.length && UI.cat==='공기구' && UI.toolFilter==='unreturned';
+  const emptyUnreturnedMessage = DOC.assets.some(a=>isTool(a)&&!a.out&&toolMatches(a,'unreturned'))
+    ? '검색 조건에 맞는 미반납 공구가 없습니다.' : '미반납 공구가 없습니다.';
+  if (!list.length && !leaseEmpty && !emptyUnreturned) { box.innerHTML = `<div class="card empty"><b>해당하는 자산이 없어요</b>검색어나 필터를 바꿔 보세요</div>`; return; }
   const TV = UI.cat === '공기구';
   const todoReasons = UI.filter==='todo'?new Map(todos().map(({a,tags})=>[a.id,tags])):null;
   const reasonsHTML = a => todoReasons?`<div class="todo-reasons">${(todoReasons.get(a.id)||[]).map(t=>`<span class="due ${t.level}">${esc(t.text)}</span>`).join('')}</div>`:'';
@@ -1622,8 +1625,8 @@ function updateAssetList() {
   const allOn = list.length > 0 && list.every(a => UI.sel.has(a.id));
   const grp = UI.filter === 'unaudited' || UI.filter === 'nocoord' ? missingByLoc(list) : []; LOC_GRP = grp.map(g => g[0]);
   box.innerHTML = (grp.length > 1 || UI.loc !== '전체' && grp.length ? `<div class="loc-groups"><span class="muted">위치별:</span>${grp.map(([l, n], i) => `<button class="chip ${UI.loc === l ? 'on' : ''}" onclick="toggleLocGrp(${i})">${esc(l)} <b>${n}</b></button>`).join('')}</div>` : '') + `
-  <div class="tbl-wrap"><table class="tbl">
-    <thead><tr><th class="ck"><input type="checkbox" ${allOn ? 'checked' : ''} onclick="selAll(this.checked)" aria-label="전체 선택"></th>
+  <div class="tbl-wrap${emptyUnreturned?' tool-empty-table':''}"><table class="tbl">
+    <thead><tr><th class="ck"><input type="checkbox" ${allOn ? 'checked' : ''} onclick="selAll(this.checked)" aria-label="전체 선택" ${emptyUnreturned?'disabled':''}></th>
       ${LV ? `${th('id', '관리번호', 118)}<th style="width:62px">사진</th><th style="width:52px">NFC</th>${th('name', '품목 · 모델')}<th>임대 업체</th><th>임대 기간</th><th style="width:90px">남은 기간</th><th>업체 담당자</th><th>업체 연락처</th>${th('status', '상태', 96)}</tr></thead>
     <tbody>${list.map(a => `<tr class="${UI.sel.has(a.id) ? 'picked' : ''} ${toolDays(a)<0?'tool-overdue':''}" onclick="openAsset('${a.id}')">
       <td class="ck" onclick="event.stopPropagation()"><input type="checkbox" ${UI.sel.has(a.id) ? 'checked' : ''} onclick="selOne('${a.id}',this.checked)"></td>
@@ -1635,7 +1638,7 @@ function updateAssetList() {
       <td class="mono">${a.id}</td><td onclick="event.stopPropagation()">${photoCell(a)}</td><td onclick="event.stopPropagation()">${nfcButton(a)}</td><td class="nm">${esc(a.item)}${isLease(a) ? ' <span class="tag-lease">임대</span>' : ''}<div class="ri-sub" style="font-weight:400">${esc(shortModel(a.model))}</div>${toolSummary(a)}${reasonsHTML(a)}</td>${TV?'':`<td>${esc(categoryLabel(a.category))}</td>`}<td>${esc(a.location||'위치 미등록')}${hasCoord(a) ? '' : ' <span class="no-coord" title="좌표 없음">●</span>'}</td>
       <td class="qty">${isMaterial(a)?matAvailable(a):a.qty+' '+a.unit}</td><td>${stBadge(a)}</td><td>${sch(a)}</td>${TV?'':`<td class="muted" style="font-size:12.5px">${relTime(a.updatedAt)}</td>`}</tr>`).join('')}</tbody>`}
   </table></div>
-  ${TV?`<div class="tool-actions tool-mobile-sort" aria-label="공구 목록 정렬">${SORTS.filter(([key])=>['id','name','location','status'].includes(key)).map(([key,label])=>`<button type="button" class="tool-sort-button" data-direction="${UI.sort.k===key?(UI.sort.d>0?'asc':'desc'):''}" data-asset-sort="${key}" onclick="setToolAssetSort('${key}',this)">${label}</button>`).join('')}</div>`:''}
+  ${TV&&!emptyUnreturned?`<div class="tool-actions tool-mobile-sort" aria-label="공구 목록 정렬">${SORTS.filter(([key])=>['id','name','location','status'].includes(key)).map(([key,label])=>`<button type="button" class="tool-sort-button" data-direction="${UI.sort.k===key?(UI.sort.d>0?'asc':'desc'):''}" data-asset-sort="${key}" onclick="setToolAssetSort('${key}',this)">${label}</button>`).join('')}</div>`:''}
   <div class="mlist">${list.map(a => { const s = schedOf(a); return `
     <div class="mcard has-thumb ${toolDays(a)<0?'tool-overdue':''}" onclick="openAsset('${a.id}')">
       <div class="mc-top"><span class="mono sub" style="margin:0">${a.id} · ${esc(categoryLabel(a.category))}</span>${stBadge(a)}</div>
@@ -1647,6 +1650,13 @@ function updateAssetList() {
       ${s && !(LV && isLease(a)) ? `<div class="mc-due"><span class="due ${s.lvl}">${s.t}</span></div>` : ''}
       <div class="mc-photo" onclick="event.stopPropagation()">${photoCell(a)}${nfcButton(a)}</div>
     </div>`; }).join('')}</div>`;
+  if (emptyUnreturned) {
+    const table=box.querySelector('table');
+    const cell=table.tBodies[0].insertRow().insertCell();
+    cell.colSpan=table.tHead.rows[0].cells.length;
+    cell.className='empty-row';
+    cell.textContent=emptyUnreturnedMessage;
+  }
   if (leaseEmpty) { const tb = box.querySelector('tbody'), ml = box.querySelector('.mlist');
     if (tb) tb.innerHTML = `<tr><td colspan="11" class="empty-row">${leaseEmpty}</td></tr>`;
     if (ml) ml.innerHTML = `<div class="card empty">${leaseEmpty}</div>`; }
