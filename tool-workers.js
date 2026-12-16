@@ -1,5 +1,14 @@
 const byId = id => document.getElementById(id);
 const form = byId('worker-form');
+const phoneField = form.elements.phone;
+const saveButton = byId('save-worker');
+const digits = value => value.replace(/\D/g, '');
+function formatPhone(value) {
+  const number = digits(value);
+  if (number.length <= 3) return number;
+  const end = number.length > 10 ? 7 : 6;
+  return [number.slice(0,3),number.slice(3,end),number.slice(end)].filter(Boolean).join('-');
+}
 const directory = byId('workers');
 const issued = byId('issued');
 const statusLine = byId('status');
@@ -18,7 +27,11 @@ async function request(operation) {
     : {cache:'no-store'};
   const response = await fetch('/api/tools/workers', options);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || '작업자 정보를 불러올 수 없습니다.');
+  if (!response.ok) {
+    const error = new Error(data.error || '작업자 정보를 불러올 수 없습니다.');
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 function action(label, listener) {
@@ -33,16 +46,18 @@ function showWorkers() {
   const query = byId('filter').value.trim().toLowerCase();
   directory.replaceChildren();
   for (const worker of workers) {
-    if (!worker.name.toLowerCase().includes(query) && !worker.phone.includes(query)) continue;
+    if (!worker.name.toLowerCase().includes(query) && !(digits(query) && worker.phone.includes(digits(query)))) continue;
     const row = document.createElement('li');
     const name = document.createElement('strong');
     name.textContent = worker.name;
-    row.append(name, ' · ' + worker.phone + (worker.active ? ' · 카드 발급됨' : ' · 활성 카드 없음'), document.createElement('br'));
+    row.append(name, ' · ' + formatPhone(worker.phone) + (worker.active ? ' · 카드 발급됨' : ' · 활성 카드 없음'), document.createElement('br'));
     row.append(action('수정', () => {
+      if (busy) return;
       editing = worker.id;
+      saveButton.textContent = '수정 저장';
       byId('form-heading').textContent = '작업자 수정';
       form.elements.name.value = worker.name;
-      form.elements.phone.value = worker.phone;
+      phoneField.value = formatPhone(worker.phone);
       form.elements.name.focus();
     }));
     row.append(action(worker.active ? '재발급' : '카드 발급', () => {
@@ -71,17 +86,28 @@ async function loadWorkers() {
 }
 function resetForm() {
   form.reset();
+  saveButton.textContent = '저장하고 NFC 등록';
   editing = '';
   byId('form-heading').textContent = '작업자 등록';
 }
 async function save(operation) {
   if (busy || (nfcOperation && operation.action !== 'confirm')) return;
   busy = true;
+  saveButton.disabled = true;
   statusLine.textContent = '저장 중…';
   try {
     const result = await request(operation);
+    if (result.worker) {
+      const index = workers.findIndex(worker => worker.id === result.id);
+      if (index < 0) workers.push(result.worker);
+      else workers[index] = result.worker;
+      if (operation.action === 'save') byId('filter').value = '';
+      showWorkers();
+    } else if (operation.action === 'confirm') {
+      await loadWorkers();
+    }
     if (result.cardUrl) {
-      issuingId = operation.id;
+      issuingId = result.id;
       byId('card-worker').textContent = workers.find(worker => worker.id === issuingId)?.name || '';
       cardStatus.textContent = '';
       byId('read-url').value = '';
@@ -93,23 +119,61 @@ async function save(operation) {
     if (operation.action === 'confirm') {
       closeIssue();
       statusLine.textContent = '카드 발급을 완료했습니다. 작업자 화면에서 사용할 수 있습니다.';
-    } else if (operation.action === 'issue') {
+    } else if (result.cardUrl) {
       statusLine.textContent = '';
     } else {
       statusLine.textContent = operation.action === 'save' ? '작업자를 저장했습니다. 목록에서 카드 발급을 누르세요.' : '카드 상태를 저장했습니다.';
     }
-    await loadWorkers();
   } catch (error) {
+    if (operation.action === 'save' && error.status === 409) {
+      try {
+        await loadWorkers();
+        if (showDuplicate(operation.phone,operation.id)) return;
+      } catch {
+        // Show the original save error if refreshing the directory also fails.
+      }
+    }
     (operation.action === 'confirm' && issuingId ? cardStatus : statusLine).textContent = error.message;
   } finally {
     busy = false;
+    saveButton.disabled = false;
   }
+}
+function showDuplicate(phone, id) {
+  const worker = workers.find(worker => worker.id !== id && worker.phone === phone);
+  if (!worker) return false;
+  byId('filter').value = formatPhone(phone);
+  showWorkers();
+  statusLine.textContent = '이미 등록된 전화번호입니다. 아래 작업자 목록에서 카드를 관리하세요.';
+  byId('directory').scrollIntoView({block:'nearest'});
+  return true;
 }
 form.onsubmit = event => {
   event.preventDefault();
-  void save({action:'save', id:editing, name:form.elements.name.value, phone:form.elements.phone.value});
+  if (busy) return;
+  const phone = digits(phoneField.value);
+  const name = form.elements.name.value.trim();
+  if (!name || !/^(?:010[0-9]{8}|01[16789][0-9]{7,8})$/.test(phone)) {
+    statusLine.textContent = '작업자 이름과 휴대전화 번호를 확인해 주세요.';
+    return;
+  }
+  if (showDuplicate(phone, editing)) return;
+  if (!editing && issuingId) {
+    cardStatus.textContent = '진행 중인 카드 발급을 완료하거나 닫아 주세요.';
+    issued.scrollIntoView({block:'nearest'});
+    return;
+  }
+  void save({action:'save', id:editing, name, phone, issueCard:!editing});
 };
-byId('reset').onclick = resetForm;
+phoneField.oninput = () => { phoneField.value = formatPhone(phoneField.value); };
+byId('new-worker').onclick = () => {
+  if (busy) return;
+  resetForm();
+  byId('filter').value = '';
+  showWorkers();
+  statusLine.textContent = '';
+  form.elements.name.focus();
+};
 byId('filter').oninput = showWorkers;
 byId('copy').onclick = async () => {
   try {

@@ -10,6 +10,8 @@ main{max-width:780px;margin:auto;padding:24px 16px}section{background:#fff;borde
 button{min-height:44px;border:1px solid #155fa9;border-radius:8px;background:#155fa9;color:white;font:inherit;font-weight:700;padding:8px 14px;cursor:pointer}
 button:disabled{opacity:.55}button.secondary{background:white;color:#155fa9}a{color:#155fa9}
 label{display:block;margin:8px 0}input{display:block;width:100%;padding:8px;margin:5px 0 10px;font:inherit}li{padding:10px 0;border-bottom:1px solid #ddd}li button{margin:5px 8px 0 0}
+input{min-width:0;max-width:100%}h1{font-size:clamp(1.5rem,6vw,2rem)}section{overflow-wrap:anywhere}
+#worker-form .actions{display:flex;flex-wrap:wrap;gap:8px}
 [hidden]{display:none!important}
 </style>
 <main>
@@ -21,8 +23,8 @@ label{display:block;margin:8px 0}input{display:block;width:100%;padding:8px;marg
 <h2 id="form-heading">작업자 등록</h2>
 <form id="worker-form">
 <label>이름 <input name="name" maxlength="80" required></label>
-<label>휴대전화 번호 <input name="phone" type="tel" autocomplete="off" required></label>
-<button>저장</button> <button type="button" class="secondary" id="reset">새 작업자</button>
+<label>휴대전화 번호 <input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" required></label>
+<div class="actions"><button id="save-worker">저장하고 NFC 등록</button><button type="button" class="secondary" id="new-worker">새 작업자</button></div>
 </form>
 </section>
 <section id="issued" hidden>
@@ -49,5 +51,5 @@ label{display:block;margin:8px 0}input{display:block;width:100%;padding:8px;marg
 <ul id="workers"></ul>
 </section>
 </main>
-<script src="/tool-workers.js" defer></script>
+<script src="/tool-workers.js?v=registration-2" defer></script>
 </html>

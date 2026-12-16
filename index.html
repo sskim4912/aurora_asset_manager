@@ -1352,7 +1352,7 @@ function renderAssets() {
     <div class="primary-actions">
       <button class="btn scan-action" onclick="openScanner()" aria-label="QR 스캔 열기" title="스캔 후 사진·위치 저장">${icon('qr',18)}<span>QR 스캔</span></button>
       <button class="btn primary" onclick="openRegistration()" aria-label="${UI.cat==='자재'?'신규 자재 등록':UI.cat==='전체'?'신규 등록':'신규 비품 등록'}" title="기본 정보 입력 · QR 생성">${icon('plus',18)}<span>${UI.cat==='자재'?'신규 자재 등록':UI.cat==='전체'?'신규 등록 ▾':'신규 비품 등록'}</span></button>
-      <button id="tool-management" class="btn" type="button" onclick="openToolManagement()">공도구 관리</button>
+      <button id="tool-management" class="btn" type="button" onclick="openToolManagement()">공구 관리</button>
     </div>
     <div class="secondary-actions">
       <div class="paper-seg">${[['list', '목록'], ['map', '지도']].map(([k, l]) => `<button class="${UI.mode === k ? 'on' : ''}" onclick="UI.mode='${k}';render()">${icon(k === 'map' ? 'map' : 'list', 15)} ${l}</button>`).join('')}</div>

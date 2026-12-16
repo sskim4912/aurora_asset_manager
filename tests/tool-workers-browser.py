@@ -1,0 +1,77 @@
+"""Run with Python Playwright and Chromium to check the NFC registration screen."""
+import os
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+root = Path(__file__).resolve().parents[1]
+origin = "http://localhost"
+workers = []
+card_url = origin + "/tool-kiosk#card=" + "a" * 64
+
+
+def serve(route):
+    path = route.request.url.split("?", 1)[0].removeprefix(origin)
+    if path == "/api/tools/workers":
+        if route.request.method == "GET":
+            route.fulfill(json={"workers": workers, "smsReady": True})
+            return
+        operation = route.request.post_data_json
+        if operation["action"] == "save":
+            assert operation["phone"] == "01012345678"
+            assert operation["issueCard"] is True
+            worker = {"id": "worker-1", "name": operation["name"],
+                      "phone": operation["phone"], "active": False}
+            workers.append(worker)
+            route.fulfill(json={"id": worker["id"], "worker": worker, "cardUrl": card_url})
+            return
+        assert operation["action"] == "confirm"
+        assert operation["card"] == "a" * 64
+        workers[0]["active"] = True
+        route.fulfill(json={"id": workers[0]["id"], "worker": workers[0]})
+        return
+    if path in ("/tool-workers.html", "/tool-workers.js"):
+        route.fulfill(path=root / path.lstrip("/"))
+    else:
+        route.abort()
+
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(
+        executable_path=os.environ.get("CHROMIUM_PATH") or None
+    )
+    page = browser.new_page(viewport={"width": 360, "height": 760}, is_mobile=True)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route(origin + "/**", serve)
+    page.goto(origin + "/tool-workers.html")
+    name = page.get_by_label("이름", exact=True)
+    phone = page.get_by_label("휴대전화 번호")
+    name.fill("초안")
+    phone.fill("01012345678")
+    expect(phone).to_have_value("010-1234-5678")
+    page.get_by_role("button", name="새 작업자").click()
+    expect(name).to_have_value("")
+    expect(name).to_be_focused()
+    expect(phone).to_have_value("")
+    name.fill("테스트 작업자")
+    phone.fill("01012345678")
+    page.get_by_role("button", name="저장하고 NFC 등록").click()
+    expect(page.locator("#card-worker")).to_have_text("테스트 작업자")
+    expect(page.locator("#card-url")).to_have_value(card_url)
+    expect(page.locator("#workers")).to_contain_text("테스트 작업자")
+    page.locator("#read-url").fill(card_url)
+    page.get_by_role("button", name="확인하고 발급 완료").click()
+    expect(page.locator("#workers")).to_contain_text("카드 발급됨")
+    page.reload()
+    expect(page.locator("#workers")).to_contain_text("카드 발급됨")
+    name.fill("중복 작업자")
+    phone.fill("01012345678")
+    page.get_by_role("button", name="저장하고 NFC 등록").click()
+    expect(page.locator("#status")).to_contain_text("이미 등록된 전화번호")
+    expect(page.locator("#workers li")).to_have_count(1)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors, errors
+    print("PASS mobile registration, NFC confirmation, persisted list, duplicate and layout")
+    browser.close()

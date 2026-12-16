@@ -192,7 +192,8 @@ async function manageToolWorkers(request, env) {
     worker.phone = typeof operation.phone === 'string' ? operation.phone.replace(/[\s-]/g,'') : '';
     if (!worker.name || worker.name.length > 80 || !toolPhone(worker.phone)) fail(400, '작업자 이름과 휴대전화 번호를 확인해 주세요');
     if ([...merged.values()].some(other => other.id !== worker.id && other.phone === worker.phone)) fail(409, '이 휴대전화 번호로 이미 등록된 작업자가 있습니다');
-  } else if (operation.action === 'issue') {
+  }
+  if (operation.action === 'issue' || (operation.action === 'save' && !existing && operation.issueCard === true)) {
     const token = [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2,'0')).join('');
     worker.pendingCard = { hash: await hashToolCard(token), expires: Date.now() + 30 * 60 * 1000 };
     cardUrl = new URL('/tool-kiosk#card=' + token, request.url).href;
@@ -205,14 +206,14 @@ async function manageToolWorkers(request, env) {
     }
     worker.cardHash = hash;
     delete worker.pendingCard;
-  } else {
+  } else if (operation.action === 'revoke') {
     worker.cardHash = null;
     delete worker.pendingCard;
   }
   const next = [...workers.filter(other => other.id !== worker.id), worker];
   await checked(await gcs(env, '/o?uploadType=media&name=' + encodeURIComponent('tool-private/workers.json') + '&ifGenerationMatch=' + generation,
     { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(next) }, true));
-  return json({ id:worker.id, cardUrl });
+  return json({ id:worker.id, cardUrl, worker:{id:worker.id, name:worker.name, phone:worker.phone, active:!!worker.cardHash} });
 }
 async function currentToolDoc(env) {
   const meta = await (await checked(await gcs(env, '/o/assets.json'))).json();
