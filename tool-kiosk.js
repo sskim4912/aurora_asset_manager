@@ -64,6 +64,21 @@ function home() {
   content.innerHTML = '<h1>개인 NFC 카드를 대주세요</h1>' +
     (window.NDEFReader ? '<button id="read">NFC 읽기 시작</button>' : '') +
     '<p>아이폰에서는 화면을 깨운 뒤, 휴대폰 상단을 개인 카드에 대고 Aurora 알림을 누르세요. Aurora 주소가 기록된 개인 카드가 필요합니다.</p>';
+  content.innerHTML += '<details><summary>카드 주소로 들어가기</summary>' +
+    '<form id="card-address-form"><label>발급받은 개인 카드 주소<input id="card-address" type="password" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>' +
+    '<button>작업자 확인</button></form></details>';
+  document.getElementById('card-address-form').onsubmit = event => {
+    event.preventDefault();
+    const field = document.getElementById('card-address');
+    const token = cardFromUrl(field.value.trim());
+    if (!token) {
+      notice('작업자·NFC 카드 관리에서 복사한 개인 카드 주소 전체를 붙여넣으세요. 공도구 관리의 공용 주소에는 인증값이 없습니다.');
+      return;
+    }
+    field.value = '';
+    reader?.abort();
+    void authenticateCard(token);
+  };
   const read = document.getElementById('read');
   if (!read) return;
   read.onclick = async () => {
