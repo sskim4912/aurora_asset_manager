@@ -57,9 +57,18 @@ with sync_playwright() as pw:
     page=ctx.new_page()
     errors=[]
     page.on("pageerror",lambda e: errors.append(str(e)))
+    page.add_init_script("""window.assetPageRendered = false;
+      new MutationObserver(records => {
+        for (const record of records) {
+          if (record.target.id === 'view' && [...record.addedNodes].some(node =>
+            node.nodeType === 1 && node.matches('.asset-actions'))) window.assetPageRendered = true;
+        }
+      }).observe(document,{subtree:true,childList:true});""")
     page.goto(origin+"/?toolAdmin=1")
     expect(page.get_by_role("heading",name="공구 현황",exact=True)).to_be_visible()
     expect(page.locator("#asset-count")).to_have_text("2건")
+    expect(page.locator(".hdr")).to_be_hidden()
+    assert not page.evaluate("window.assetPageRendered")
     for width in (713, 980, 1250):
         page.set_viewport_size({"width":width,"height":820})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
@@ -72,6 +81,9 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="문자 발송 기록").click()
     expect(page.get_by_role("heading",name="문자 발송 기록",exact=True)).to_be_visible()
     expect(page.locator("#tool-inventory-view")).to_be_hidden()
+    page.reload()
+    expect(page.locator("#tool-inventory-view")).to_be_hidden()
+    expect(page.locator(".hdr")).to_be_hidden()
     expect(page.get_by_role("navigation",name="공구 관리")).to_be_visible()
     page.get_by_role("button",name="공구 현황",exact=True).click()
     expect(page.locator("#tool-sms-view")).to_be_hidden()

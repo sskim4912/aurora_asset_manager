@@ -117,3 +117,19 @@
 .tool-kiosk.tool-workspace{width:min(100%,850px);justify-self:center}
 @media(max-width:650px){.tool-kiosk.tool-workspace{padding:12px 12px 40px}.tool-scan-stage header{font-size:.8rem}.tool-viewfinder{min-height:225px}}
 .tool-message-text{white-space:pre-line;overflow-wrap:anywhere;margin:6px 0}
+#app.tool-only>.hdr{display:none}
+#app.tool-only>#view{max-width:1540px}
+#app.tool-only #view.map-expanded>.tool-dashboard{display:grid}
+#app.tool-only #view .map-box{min-height:360px}
+#app.tool-only .tool-nav{top:16px}
+.tool-stage-tag{position:relative;isolation:isolate}
+.tool-stage-tag::after{content:"";position:absolute;top:0;left:12%;right:12%;height:2px;background:#80c8ff;box-shadow:0 0 22px 4px #267bd4;opacity:0;pointer-events:none}
+.tool-stage-tag[data-phase=writing]::after,.tool-stage-tag[data-phase=reading]::after{opacity:1;animation:tool-tag-sweep 1.7s ease-in-out infinite alternate}
+.tool-stage-tag[data-phase=prepare] .tool-tag-symbol{animation:tool-tag-ready 2.1s ease-in-out infinite}
+.tool-stage-tag[data-phase=written] .tool-tag-symbol{border-color:#64dcb6;color:#acf1d7}
+@keyframes tool-tag-sweep{from{top:16%}to{top:83%}}
+@keyframes tool-tag-ready{50%{transform:translateY(-6px);box-shadow:0 0 0 7px #508adc35}}
+@media(prefers-reduced-motion:reduce){
+  .tool-stage-tag[data-phase]::after,.tool-stage-tag[data-phase] .tool-tag-symbol{animation:none}
+}
+.tool-page .tool-card-address{min-height:42px;margin-top:6px;overflow-wrap:anywhere}

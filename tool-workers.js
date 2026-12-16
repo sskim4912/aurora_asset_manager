@@ -1,6 +1,12 @@
 const byId = id => document.getElementById(id);
 const form = byId('worker-form');
 const phoneField = form.elements.phone;
+const companyField = form.elements.company;
+const birthField = form.elements.birthDatePrefix;
+function setNfcStage(phase, text) {
+  byId('nfc-stage').dataset.phase = phase;
+  byId('nfc-stage-text').textContent = text;
+}
 const saveButton = byId('save-worker');
 const digits = value => value.replace(/\D/g, '');
 function formatPhone(value) {
@@ -54,6 +60,7 @@ function showWorkers() {
   byId('worker-count').textContent = '전체 ' + workers.length + '명';
   const filtered = workers.filter(worker => {
     const matchesQuery = worker.name.toLowerCase().includes(query)
+      || (worker.company || '').toLowerCase().includes(query)
       || (digits(query) && worker.phone.includes(digits(query)));
     return matchesQuery && (workerFilter === 'all' || worker.active === (workerFilter === 'active'));
   });
@@ -68,6 +75,7 @@ function showWorkers() {
     const row = document.createElement('tr');
     row.dataset.workerId = worker.id;
     row.insertCell().textContent = worker.name;
+    row.insertCell().textContent = worker.company || '미등록';
     row.insertCell().textContent = formatPhone(worker.phone);
     const badge = document.createElement('span');
     badge.className = 'tool-badge' + (worker.active ? ' ready' : '');
@@ -92,6 +100,8 @@ function showWorkers() {
       if (!editor.open) editor.showModal();
       form.elements.name.value = worker.name;
       phoneField.value = formatPhone(worker.phone);
+      companyField.value = worker.company || '';
+      birthField.value = worker.birthDatePrefix || '';
       form.elements.name.focus();
     }));
     actions.append(action(worker.active ? '재발급' : '카드 발급', () => {
@@ -110,7 +120,7 @@ function showWorkers() {
   }
   if (!directory.children.length) {
     const cell = directory.insertRow().insertCell();
-    cell.colSpan = 4;
+    cell.colSpan = 5;
     cell.textContent = '표시할 작업자가 없습니다.';
   }
 }
@@ -159,11 +169,12 @@ async function save(operation) {
     if (result.cardUrl) {
       issuingId = result.id;
       const worker = workers.find(worker => worker.id === issuingId);
-      byId('card-worker').textContent = worker.name + ' · ' + formatPhone(worker.phone);
+      byId('card-worker').textContent = [worker.name,worker.company,formatPhone(worker.phone)].filter(Boolean).join(' · ');
       byId('preview-worker').textContent = worker.name;
       byId('issue-state').textContent = worker.active ? '새 카드 확인 대기 · 기존 카드 사용 중' : '미발급 · 카드 확인 대기';
       cardStatus.textContent = '';
-      byId('nfc-stage-text').textContent = '빈 NFC 카드 준비';
+      setNfcStage('prepare','빈 NFC 카드 한 장을 준비해 주세요');
+      byId('card-url').type = 'password';
       byId('read-url').value = '';
       byId('card-url').value = result.cardUrl;
       issued.hidden = false;
@@ -193,6 +204,7 @@ async function save(operation) {
         // Show the original save error if refreshing the directory also fails.
       }
     }
+    if (operation.action === 'confirm' && issuingId) setNfcStage('prepare','발급 확인을 다시 시도해 주세요');
     (operation.action === 'confirm' && issuingId ? cardStatus : editing ? editStatus : statusLine).textContent = error.message;
   } finally {
     busy = false;
@@ -240,7 +252,8 @@ form.onsubmit = event => {
     issued.scrollIntoView({block:'nearest'});
     return;
   }
-  void save({action:'save', id:editing, name, phone, issueCard:!editing});
+  void save({action:'save', id:editing, name, phone, company:companyField.value.trim(),
+    birthDatePrefix:birthField.value, issueCard:!editing});
 };
 phoneField.oninput = () => { phoneField.value = formatPhone(phoneField.value); };
 byId('new-worker').onclick = () => {
@@ -278,8 +291,10 @@ byId('workers-next').onclick = () => { workerPage++; showWorkers(); };
 byId('copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText(byId('card-url').value);
-    cardStatus.textContent = '카드 주소를 복사했습니다.';
+    setNfcStage('prepare','NFC Tools에서 쓰기를 누른 뒤 빈 카드를 대주세요');
+    cardStatus.textContent = '주소를 복사했습니다. 쓰기 후 NFC Tools에서 다시 읽어 확인해 주세요.';
   } catch {
+    byId('card-url').type = 'text';
     byId('card-url').select();
     cardStatus.textContent = '선택된 주소를 직접 복사해 주세요.';
   }
@@ -298,10 +313,12 @@ byId('hide').onclick = () => {
 
 function confirmRead(value) {
   if (value.trim() !== byId('card-url').value) {
+    setNfcStage('prepare','기록한 카드를 다시 읽어 주세요');
     cardStatus.textContent = '이 작업자에게 발급 중인 주소와 다릅니다. 방금 기록한 카드를 다시 읽어 주세요.';
     return;
   }
   const card = new URLSearchParams(new URL(value.trim()).hash.slice(1)).get('card');
+  setNfcStage('reading','카드 주소 확인 중…');
   void save({action:'confirm', id:issuingId, card});
 }
 byId('read-form').onsubmit = event => {
@@ -337,13 +354,13 @@ async function useNfc(mode) {
   try {
     const reader = new NDEFReader();
     if (mode === 'write') {
-      byId('nfc-stage-text').textContent = '쓰기 대기 · 빈 카드를 대주세요';
+      setNfcStage('writing','쓰기 대기 · 빈 카드를 휴대폰에 대주세요');
       cardStatus.textContent = '쓰기 준비 완료. 빈 NFC 카드를 휴대폰에 대주세요.';
       await reader.write({records:[{recordType:'url', data:byId('card-url').value}]}, {overwrite:false, signal});
-      byId('nfc-stage-text').textContent = '쓰기 완료 · 카드를 떼어 주세요';
+      setNfcStage('written','쓰기 완료 · 카드를 떼고 다시 읽기를 눌러 주세요');
       cardStatus.textContent = '기록했습니다. 카드를 떼었다가 다시 읽어 주세요.';
     } else {
-      byId('nfc-stage-text').textContent = '확인 대기 · 같은 카드를 대주세요';
+      setNfcStage('reading','다시 읽기 대기 · 같은 카드를 대주세요');
       cardStatus.textContent = '읽기 준비 완료. 방금 기록한 카드를 대주세요.';
       const value = await new Promise((resolve, reject) => {
         signal.addEventListener('abort', () => reject(signal.reason), {once:true});
@@ -358,7 +375,7 @@ async function useNfc(mode) {
     }
   } catch (error) {
     if (!issuingId) return;
-    byId('nfc-stage-text').textContent = '카드 확인 필요 · 다시 시도해 주세요';
+    setNfcStage('prepare','카드 확인 필요 · 다시 시도해 주세요');
     cardStatus.textContent = error.name === 'NotAllowedError'
       ? 'Chrome의 NFC 권한과 기기의 NFC 설정을 확인해 주세요.'
       : signal.aborted ? '카드 인식 시간이 지났습니다. 다시 시도해 주세요.'

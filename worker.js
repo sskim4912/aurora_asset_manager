@@ -165,6 +165,9 @@ async function toolPerson(request, env, card) {
   if (!person?.id || !person.name || !toolPhone(person.phone) || !['admin','worker'].includes(person.role)) fail(401, '등록된 개인 카드를 대주세요');
   return person;
 }
+function workerProfile({id,name,phone,company,birthDatePrefix,cardHash}) {
+  return {id,name,phone,company:company||'',birthDatePrefix:birthDatePrefix||'',active:!!cardHash};
+}
 async function manageToolWorkers(request, env) {
   // 기존 Aurora 로그인은 공도구와 자산을 관리하는 운영 권한이다.
   if (!await authed(request, env)) fail(401, 'Aurora에 다시 로그인해 주세요');
@@ -177,7 +180,7 @@ async function manageToolWorkers(request, env) {
   for (const worker of workers) merged.set(worker.id, worker);
   const smsReady = Boolean(env.SOLAPI_API_KEY && env.SOLAPI_API_SECRET && toolPhone(env.SOLAPI_FROM) && toolPhone(env.TOOL_ADMIN_PHONE));
   if (request.method === 'GET') {
-    return json({ workers: [...merged.values()].map(({id,name,phone,cardHash}) => ({id,name,phone,active:!!cardHash})), smsReady });
+    return json({ workers: [...merged.values()].map(workerProfile), smsReady });
   }
   if (request.method !== 'POST') fail(405, '지원하지 않는 요청이에요');
   const operation = await request.json();
@@ -191,6 +194,19 @@ async function manageToolWorkers(request, env) {
     worker.name = typeof operation.name === 'string' ? operation.name.trim() : '';
     worker.phone = typeof operation.phone === 'string' ? operation.phone.replace(/[\s-]/g,'') : '';
     if (!worker.name || worker.name.length > 80 || !toolPhone(worker.phone)) fail(400, '작업자 이름과 휴대전화 번호를 확인해 주세요');
+    if (operation.company !== undefined) {
+      if (typeof operation.company !== 'string' || operation.company.trim().length > 100) fail(400, '회사명은 100자까지 입력해 주세요');
+      worker.company = operation.company.trim();
+    }
+    if (operation.birthDatePrefix !== undefined) {
+      const value = operation.birthDatePrefix;
+      if (typeof value !== 'string' || (value && !/^[0-9]{6}$/.test(value))) fail(400, '생년월일은 YYMMDD 여섯 자리만 입력해 주세요');
+      if (value) {
+        const date = new Date(Date.UTC(2000+Number(value.slice(0,2)),Number(value.slice(2,4))-1,Number(value.slice(4))));
+        if (date.toISOString().slice(2,10).replaceAll('-','') !== value) fail(400, '생년월일을 확인해 주세요');
+      }
+      worker.birthDatePrefix = value;
+    }
     if ([...merged.values()].some(other => other.id !== worker.id && other.phone === worker.phone)) fail(409, '이 휴대전화 번호로 이미 등록된 작업자가 있습니다');
   }
   if (operation.action === 'issue' || (operation.action === 'save' && !existing && operation.issueCard === true)) {
@@ -213,7 +229,7 @@ async function manageToolWorkers(request, env) {
   const next = [...workers.filter(other => other.id !== worker.id), worker];
   await checked(await gcs(env, '/o?uploadType=media&name=' + encodeURIComponent('tool-private/workers.json') + '&ifGenerationMatch=' + generation,
     { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(next) }, true));
-  return json({ id:worker.id, cardUrl, worker:{id:worker.id, name:worker.name, phone:worker.phone, active:!!worker.cardHash} });
+  return json({ id:worker.id, cardUrl, worker:workerProfile(worker) });
 }
 async function currentToolDoc(env) {
   const meta = await (await checked(await gcs(env, '/o/assets.json'))).json();

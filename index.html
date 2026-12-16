@@ -6,7 +6,7 @@
 (function () { var NEW = 'https://aurora-asset-manager.sskim4912.workers.dev/'; if (NEW && location.hostname === 'sskim4912.github.io') location.replace(NEW + location.search + location.hash); })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#312e81">
-<link rel="stylesheet" href="/tool-ui.css?v=2">
+<link rel="stylesheet" href="/tool-ui.css?v=3">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -1192,13 +1192,7 @@ async function reloadData() {
   }
   catch (e) { dataLoadState = 'error'; DOC = DOC || normalizeDoc(lsGet('aam_gcs_cache') || seedDoc()); setSync('err', e.message); toast('데이터를 불러오지 못했어요 · ' + e.message, 'err'); }
   render(); if (DRAWER) renderDrawer();
-  if (dataLoadState==='ready' && new URLSearchParams(location.search).get('toolAdmin')==='1') {
-    const url=new URL(location.href), section=url.searchParams.get('tools');
-    url.searchParams.delete('toolAdmin'); url.searchParams.delete('tools'); history.replaceState(null,'',url);
-    enterToolAdmin(section==='unreturned'?'unreturned':'all');
-    if(section==='sms') void openToolSmsHistory();
-  }
-  if (!$('app').classList.contains('hidden') && DOC) autoStartAudit();
+  if (!isToolPage() && !$('app').classList.contains('hidden') && DOC) autoStartAudit();
   if (PENDING_ID) {
     const id = PENDING_ID; PENDING_ID = null;
     if (getAsset(id)) { openAsset(id); qrOpened(id); }
@@ -1247,7 +1241,8 @@ async function logout() {
 const VIEWS = {
   assets: { label: '자산', icon: 'box', render: renderAssets, after: afterAssets }
 };
-function currentView() { const h = location.hash.slice(1); return VIEWS[h] ? h : 'assets'; }
+function isToolPage() { return new URLSearchParams(location.search).get('toolAdmin')==='1'; }
+function currentView() { if(isToolPage())return 'assets'; const h = location.hash.slice(1); return VIEWS[h] ? h : 'assets'; }
 function go(v) { if (location.hash.slice(1) === v) render(); else location.hash = v; window.scrollTo(0, 0); }
 function goHome() {   // GS 로고: 첫 화면으로
   closeDrawer(); closeModal();
@@ -1260,10 +1255,12 @@ function render() {
   const keepFinder=!!(FINDER?.phase==='pending'&&FINDER.navigation&&UI.mode==='map'&&v==='assets');if(keepFinder)FINDER.navigation=false;
   stopMyPosition(keepFinder); cancelMapMove(); closeMapInfo(); resetMapPins(); MAP_INITIAL_VIEW=null; MAP = null;
   const view = $('view');
+  $('app').classList.toggle('tool-only',isToolPage());
   view.classList.toggle('map-mode', UI.mode === 'map' && v === 'assets');
   view.classList.remove('map-expanded');
   view.innerHTML = VIEWS[v].render();
   if (VIEWS[v].after) VIEWS[v].after();
+  if(isToolPage() && new URLSearchParams(location.search).get('tools')==='sms') void openToolSmsHistory();
 }
 
 /* ── 할 일: 상태 '하' + 점검일 7일 이내 + 렌탈 반납 14일 이내 ── */
@@ -1348,10 +1345,10 @@ function renderAssets() {
   const toolbar = `
   <div class="toolbar">
     <div class="search-row"><label class="search">${icon('search', 16)}<input id="q" placeholder="${UI.cat==='자재'?'품명·규격·관리번호·PO·PL 검색':'품목·위치·관리번호 검색'}" aria-label="자산 검색" value="${esc(UI.q)}" oninput="UI.q=this.value;refreshList()"></label><button class="btn mobile-only filter-toggle" onclick="openAssetFilters()" aria-label="필터 및 정렬">${icon('settings',16)} <span class="map-filter-text">필터</span></button>${UI.mode==='map'?'<button class="btn mobile-map-only" type="button" onclick="UI.mode=&quot;list&quot;;render()">목록</button>':''}</div>
-    <div class="quick-filters">${sel('cat', '분류 전체', CATEGORIES)}${items.length ? sel('item', '품목 전체', items) : ''}${sel('loc', '위치 전체', DOC.locations)}</div>
+    <div class="quick-filters">${isToolPage()?'':sel('cat', '분류 전체', CATEGORIES)}${items.length ? sel('item', '품목 전체', items) : ''}${sel('loc', '위치 전체', DOC.locations)}</div>
   </div>
 `;
-  if(UI.cat==='공기구' && UI.mode==='list') return renderToolDashboard(toolbar);
+  if(isToolPage() || (UI.cat==='공기구' && UI.mode==='list')) return renderToolDashboard(toolbar);
   return `
   ${UI.mode === 'map' ? '' : cardsHTML()}
   ${toolbar}
@@ -1399,7 +1396,7 @@ function renderToolDashboard(toolbar) {
       <h2>공구 검색</h2>${toolbar}
       <div class="tool-actions"><button class="btn primary" onclick="openRegistration()">신규 공구 등록</button>
       <button class="btn" onclick="openScanner()">QR 스캔</button>
-      <button class="btn" onclick="UI.mode='map';render()">지도 보기</button></div>
+      <button class="btn" onclick="UI.mode=UI.mode==='map'?'list':'map';render()">${UI.mode==='map'?'목록 보기':'지도 보기'}</button></div>
     </section>
     <section class="tool-panel">
       <div class="tool-heading"><h2>공구 대여·반납 현황</h2><span id="asset-count"></span></div>
@@ -1409,21 +1406,31 @@ function renderToolDashboard(toolbar) {
   </div>
   </div>`;
 }
-function openToolManagement() { enterToolAdmin(); }
+function openToolManagement() { location.assign('/?toolAdmin=1'); }
 function enterToolAdmin(toolFilter='all') {
   Object.assign(UI, { cat:'공기구', item:'전체', loc:'전체', filter:'all', toolFilter, q:'', mode:'list' });
   UI.sel.clear();
-  render();
-  $('tool-dashboard-title')?.focus({preventScroll:true});
+}
+function setToolSection(section) {
+  if(!isToolPage())return;
+  const url=new URL(location.href);
+  if(section)url.searchParams.set('tools',section);
+  else url.searchParams.delete('tools');
+  if(url.href!==location.href)history.replaceState(null,'',url);
 }
 function showToolInventory(filter) {
+  setToolSection(filter==='unreturned'?'unreturned':'');
   closeModal(); closeDrawer();
   $('tool-sms-view').hidden=true;
   $('tool-inventory-view').hidden=false;
   setToolFilter(filter);
 }
 async function openToolSmsHistory() {
-  if (!$('tool-sms-view')) enterToolAdmin();
+  if (!$('tool-sms-view')) {
+    location.assign('/?toolAdmin=1&tools=sms');
+    return;
+  }
+  setToolSection('sms');
   closeModal(); closeDrawer();
   const panel=$('tool-sms-view');
   $('tool-inventory-view').hidden=true;
@@ -4263,10 +4270,15 @@ function saveSettings() {
   reloadData();
 }
 function startApp() {
-  $('gate').classList.add('hidden'); $('app').classList.remove('hidden');
+  $('gate').classList.add('hidden');
   document.querySelectorAll('[data-ic]').forEach(el => el.outerHTML = icon(el.dataset.ic));
+  if(isToolPage()) {
+    const section=new URLSearchParams(location.search).get('tools');
+    enterToolAdmin(section==='unreturned'?'unreturned':'all');
+    $('app').classList.add('tool-only');
+  }
   DOC = normalizeDoc(lsGet('aam_gcs_cache') || seedDoc());
-  render(); reloadData();
+  render(); $('app').classList.remove('hidden'); reloadData();
   if (OPEN_SET) { OPEN_SET = false; setTimeout(openSettings, 400); }
 }
 window.addEventListener('hashchange', () => { render(); });

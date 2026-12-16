@@ -112,11 +112,15 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
       return new URLSearchParams(url.hash.slice(1)).get('card');
     };
     const confirmCard = (id, card) => manage({action:'confirm',id,card});
-    const combined = await manage({action:'save',name:'즉시 발급',phone:'010-0000-9898',issueCard:true});
+    const combined = await manage({action:'save',name:'즉시 발급',phone:'010-0000-9898',company:'테스트 협력사',birthDatePrefix:'900101',issueCard:true});
     assert.equal(combined.status,200);
     const combinedResult = await combined.json();
     const combinedCard = new URLSearchParams(new URL(combinedResult.cardUrl).hash.slice(1)).get('card');
     assert.equal(combinedResult.worker.name,'즉시 발급');
+    assert.equal(combinedResult.worker.company,'테스트 협력사');
+    assert.equal(combinedResult.worker.birthDatePrefix,'900101');
+    assert.equal((await manage({action:'save',id:combinedResult.id,name:'즉시 발급',phone:'01000009898',birthDatePrefix:'900231'})).status,400);
+    assert.equal((await manage({action:'save',id:combinedResult.id,name:'즉시 발급',phone:'01000009898',birthDatePrefix:'9001011111111'})).status,400);
     assert.equal((await call('list',combinedCard)).status,401);
     assert.equal((await confirmCard(combinedResult.id,combinedCard)).status,200);
     assert.equal((await call('list',combinedCard)).status,200);
@@ -125,6 +129,8 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
     const editedResult = await edited.json();
     assert.equal(editedResult.cardUrl,undefined);
     assert.equal(editedResult.worker.active,true);
+    assert.equal(editedResult.worker.company,'테스트 협력사');
+    assert.equal(editedResult.worker.birthDatePrefix,'900101');
     const editedLogin = await call('card','',{method:'POST',body:JSON.stringify({card:combinedCard})});
     assert.equal((await editedLogin.json()).name,'수정된 작업자');
 

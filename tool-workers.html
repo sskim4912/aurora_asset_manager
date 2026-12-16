@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>작업자·NFC 카드 관리 · Aurora</title>
-<link rel="stylesheet" href="/tool-ui.css?v=2">
+<link rel="stylesheet" href="/tool-ui.css?v=3">
 <body class="tool-page">
 <div class="tool-shell">
 <nav class="tool-nav" aria-label="공구 관리">
@@ -28,7 +28,9 @@
 <form id="worker-form">
 <div class="tool-grid">
 <label>이름 <input name="name" maxlength="80" required></label>
+<label>회사명 <input name="company" maxlength="100" autocomplete="organization"></label>
 <label>휴대전화 번호 <input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" required></label>
+<label>생년월일 여섯 자리 (선택)<input name="birthDatePrefix" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" placeholder="YYMMDD"></label>
 </div>
 <div class="tool-actions"><button id="save-worker">저장하고 NFC 등록</button><button type="button" class="secondary" id="new-worker">새 작업자</button><button type="button" class="secondary" id="cancel-edit" hidden>취소</button></div>
 </form>
@@ -45,8 +47,8 @@
 <button type="button" class="secondary" id="guide-iphone">iPhone NFC Tools</button>
 </div>
 <p id="write-help">아이폰에서는 주소를 복사한 뒤 NFC Tools에서 <strong>쓰기 → 기록 추가하기 → 사용자 정의 URL → 쓰기</strong>를 눌러 빈 카드를 대세요.</p>
-<div class="tool-stage tool-stage-tag"><span class="tool-tag-symbol" aria-hidden="true">NFC</span><strong id="nfc-stage-text" role="status">빈 NFC 카드 준비</strong></div>
-<label>이 작업자의 카드 주소 <input id="card-url" readonly autocomplete="off"></label>
+<div id="nfc-stage" class="tool-stage tool-stage-tag" data-phase="prepare"><span class="tool-tag-symbol" aria-hidden="true">NFC</span><strong id="nfc-stage-text" role="status">빈 NFC 카드 준비</strong></div>
+<label>이 작업자의 카드 주소 <input id="card-url" class="tool-card-address" type="password" readonly autocomplete="off"></label>
 <button id="copy">주소 복사</button> <button id="write" hidden>빈 카드에 쓰기</button>
 </section>
 <section>
@@ -65,14 +67,14 @@
 </div>
 <section id="directory" hidden>
 <h2>등록된 작업자 <span id="worker-count" class="tool-badge"></span></h2>
-<label>이름 또는 번호 검색 <input id="filter" type="search"></label>
+<label>이름·회사·전화번호 검색 <input id="filter" type="search"></label>
 <div class="tool-actions" id="worker-filters">
 <button type="button" data-filter="all" aria-pressed="true">전체</button>
 <button type="button" data-filter="active" aria-pressed="false">NFC 발급 완료</button>
 <button type="button" data-filter="inactive" aria-pressed="false">미발급</button>
 </div>
 <table class="tool-table">
-<thead><tr><th scope="col">이름</th><th scope="col">휴대전화 번호</th><th scope="col">NFC 카드 상태</th><th scope="col">관리</th></tr></thead>
+<thead><tr><th scope="col">이름</th><th scope="col">회사명</th><th scope="col">휴대전화 번호</th><th scope="col">NFC 카드 상태</th><th scope="col">관리</th></tr></thead>
 <tbody id="workers"></tbody>
 </table>
 <div id="worker-pages" class="tool-actions tool-pagination" hidden>
@@ -83,5 +85,5 @@
 </section>
 </main>
 </div>
-<script src="/tool-workers.js?v=tool-stages-2" defer></script>
+<script src="/tool-workers.js?v=tool-issuance-3" defer></script>
 </html>

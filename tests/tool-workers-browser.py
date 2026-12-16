@@ -22,13 +22,14 @@ def serve(route):
             if operation["id"]:
                 assert operation["id"] == workers[0]["id"]
                 assert operation["issueCard"] is False
-                workers[0].update(name=operation["name"], phone=operation["phone"])
+                workers[0].update(name=operation["name"], phone=operation["phone"], company=operation["company"], birthDatePrefix=operation["birthDatePrefix"])
                 route.fulfill(json={"id": workers[0]["id"], "worker": workers[0]})
                 return
             assert operation["phone"] == "01012345678"
             assert operation["issueCard"] is True
             worker = {"id": "worker-1", "name": operation["name"],
-                      "phone": operation["phone"], "active": False}
+                      "phone": operation["phone"], "company": operation["company"],
+                      "birthDatePrefix": operation["birthDatePrefix"], "active": False}
             workers.append(worker)
             route.fulfill(json={"id": worker["id"], "worker": worker, "cardUrl": card_url})
             return
@@ -51,6 +52,10 @@ with sync_playwright() as playwright:
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route(origin + "/**", serve)
+    page.add_init_script("""window.NDEFReader = class {
+      write(message) { window.tagContents = message.records[0].data; return new Promise(resolve => window.finishWrite = resolve); }
+      async scan() { window.finishRead = () => this.onreading({message:{records:[{recordType:'url',data:new TextEncoder().encode(window.tagContents)}]}}); }
+    };""")
     page.goto(origin + "/tool-workers.html")
     name = page.get_by_label("이름", exact=True)
     phone = page.get_by_label("휴대전화 번호")
@@ -63,6 +68,8 @@ with sync_playwright() as playwright:
     expect(phone).to_have_value("")
     name.fill("테스트 작업자")
     phone.fill("01012345678")
+    page.get_by_label("회사명").fill("테스트 협력사")
+    page.get_by_label("생년월일 여섯 자리 (선택)").fill("900101")
     page.get_by_role("button", name="저장하고 NFC 등록").click()
     expect(page.locator("#card-worker")).to_contain_text("테스트 작업자")
     expect(page.locator("#card-url")).to_have_value(card_url)
@@ -70,8 +77,15 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Android 웹 쓰기").click()
     expect(page.locator("#read-form")).to_be_hidden()
     page.get_by_role("button", name="iPhone NFC Tools").click()
-    page.locator("#read-url").fill(card_url)
-    page.get_by_role("button", name="확인하고 발급 완료").click()
+    expect(page.locator("#read-form")).to_be_visible()
+    page.get_by_role("button", name="Android 웹 쓰기").click()
+    page.get_by_role("button", name="빈 카드에 쓰기").click()
+    expect(page.locator("#nfc-stage")).to_have_attribute("data-phase","writing")
+    page.evaluate("window.finishWrite()")
+    expect(page.locator("#nfc-stage")).to_have_attribute("data-phase","written")
+    page.get_by_role("button", name="카드 다시 읽기").click()
+    expect(page.locator("#nfc-stage")).to_have_attribute("data-phase","reading")
+    page.evaluate("window.finishRead()")
     expect(page.locator("#workers")).to_contain_text("카드 발급됨")
     page.reload()
     expect(page.locator("#workers")).to_contain_text("카드 발급됨")
@@ -87,6 +101,9 @@ with sync_playwright() as playwright:
     expect(page.locator("#edit-card-status")).to_have_text("NFC 카드 발급됨")
     expect(page.get_by_role("button", name="저장하고 NFC 등록")).not_to_be_visible()
     expect(phone).to_have_value("010-1234-5678")
+    expect(page.get_by_label("회사명")).to_have_value("테스트 협력사")
+    expect(page.get_by_label("생년월일 여섯 자리 (선택)")).to_have_value("900101")
+    expect(page.locator("#workers")).not_to_contain_text("900101")
     name.fill("취소할 수정")
     page.get_by_role("button", name="취소", exact=True).click()
     expect(page.get_by_role("dialog")).not_to_be_visible()
