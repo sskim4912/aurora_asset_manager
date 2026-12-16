@@ -4,13 +4,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>작업자·NFC 카드 관리 · Aurora</title>
-<link rel="stylesheet" href="/tool-ui.css?v=3">
+<link rel="stylesheet" href="/tool-ui.css?v=4">
 <body class="tool-page">
 <div class="tool-shell">
 <nav class="tool-nav" aria-label="공구 관리">
 <a href="/?toolAdmin=1" class="tool-brand">공구 관리 시스템</a>
 <a href="/?toolAdmin=1">공구 현황</a>
-<a href="/tool-workers" aria-current="page">작업자 관리 · NFC 카드</a>
+<a href="/tool-workers" aria-current="page">작업자·NFC 관리</a>
 <a href="/?toolAdmin=1&tools=unreturned">미반납 현황</a>
 <a href="/?toolAdmin=1&tools=sms">문자 발송 기록</a>
 <a href="/tool-kiosk">작업자 대여·반납</a>
@@ -47,7 +47,7 @@
 <button type="button" class="secondary" id="guide-iphone">iPhone NFC Tools</button>
 </div>
 <p id="write-help">아이폰에서는 주소를 복사한 뒤 NFC Tools에서 <strong>쓰기 → 기록 추가하기 → 사용자 정의 URL → 쓰기</strong>를 눌러 빈 카드를 대세요.</p>
-<div id="nfc-stage" class="tool-stage tool-stage-tag" data-phase="prepare"><span class="tool-tag-symbol" aria-hidden="true">NFC</span><strong id="nfc-stage-text" role="status">빈 NFC 카드 준비</strong></div>
+<div id="nfc-stage" class="tool-stage tool-stage-tag" data-phase="prepare"><span class="tool-tag-art" aria-hidden="true"><span class="tool-tag-symbol">NFC</span><span class="tool-tag-card"></span></span><strong id="nfc-stage-text" role="status">빈 NFC 카드 준비</strong></div>
 <label>이 작업자의 카드 주소 <input id="card-url" class="tool-card-address" type="password" readonly autocomplete="off"></label>
 <button id="copy">주소 복사</button> <button id="write" hidden>빈 카드에 쓰기</button>
 </section>
@@ -66,7 +66,7 @@
 </div>
 </div>
 <section id="directory" hidden>
-<h2>등록된 작업자 <span id="worker-count" class="tool-badge"></span></h2>
+<div class="tool-heading"><h2>등록된 작업자 <span id="worker-count" class="tool-badge"></span></h2><a href="/tool-kiosk?recover=1">관리자 카드 주소 확인</a></div>
 <label>이름·회사·전화번호 검색 <input id="filter" type="search"></label>
 <div class="tool-actions" id="worker-filters">
 <button type="button" data-filter="all" aria-pressed="true">전체</button>
@@ -85,5 +85,5 @@
 </section>
 </main>
 </div>
-<script src="/tool-workers.js?v=tool-issuance-3" defer></script>
+<script src="/tool-workers.js?v=tool-flow-4" defer></script>
 </html>

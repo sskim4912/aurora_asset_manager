@@ -252,8 +252,10 @@ async function toolReminderGroups(doc) {
       if (loan.returned ? !parts.length : toolLoan(asset)?.id !== loan.id) continue;
       const phone = toolPhone(loan.phone) ? loan.phone : '';
       const key = phone || loan.workerId || loan.id;
-      const group = groups.get(key) || {name:loan.borrower, phone, items:[]};
+      const group = groups.get(key) || {name:loan.borrower, phone, items:[], loans:[]};
       group.items.push(asset.id + (parts.length ? ' · ' + parts.map(p => p.name+' '+p.qty+'개').join(', ') : ''));
+      group.loans.push({id:asset.id, name:[asset.item,asset.model].filter(Boolean).join(' · '),
+        at:loan.at,due:loan.due,missing:parts.length>0});
       groups.set(key, group);
     }
   }
@@ -272,8 +274,8 @@ async function manualToolReminder(request, env) {
   const groups = await toolReminderGroups(doc);
   const ready = Boolean(env.SOLAPI_API_KEY && env.SOLAPI_API_SECRET && toolPhone(env.SOLAPI_FROM));
   if (request.method === 'GET') {
-    return json({groups:await Promise.all(groups.map(async ({id,name,phone,items}) => ({
-      id,name,items,enabled:ready && !!phone,
+    return json({groups:await Promise.all(groups.map(async ({id,name,phone,items,loans}) => ({
+      id,name,phone,items,loans,enabled:ready && !!phone,
       last:phone ? await manualReminderStatus(env,'manual-'+id) : null
     })))});
   }
@@ -287,8 +289,17 @@ async function manualToolReminder(request, env) {
   const last = await manualReminderStatus(env,key);
   if (last && Date.now()-Date.parse(last.at) < manualReminderCooldown) return json({last});
   if (last && !last.generation) fail(503,'이전 발송 상태를 확인할 수 없습니다. 잠시 뒤 다시 시도해 주세요');
+  if (last && Number.isFinite(Date.parse(last.at))) {
+    const {generation,...previous}=last;
+    const when=Date.parse(last.at);
+    const archive='tool-sms/'+toolDay(when)+'-manual-'+id+'-'+when+'.json';
+    const saved=await gcs(env,'/o?uploadType=media&name='+encodeURIComponent(archive)+'&ifGenerationMatch=0',
+      {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...previous,kind:'수동 독촉',recipient:'작업자'})},true);
+    if(saved.status!==412)await checked(saved);
+  }
   const text = '[Aurora] '+group.name+' 미반납 '+group.items.join(', ').slice(0,230)+' · 공구실에 반납해 주세요.';
-  await sendToolSms(env,key,group.phone,text,last?.generation || '0');
+  await sendToolSms(env,key,group.phone,text,last?.generation || '0',
+    {kind:'수동 독촉',name:group.name,items:group.items,recipient:'작업자'});
   return json({last:await manualReminderStatus(env,key)});
 }
 async function kioskRoute(request, env, ctx, path) {
@@ -310,17 +321,24 @@ async function kioskRoute(request, env, ctx, path) {
     const recent=Object.values(doc.toolTransactions||{}).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,15);
     const transactions=await Promise.all(recent.map(async e=>{
       const logs=await toolSmsLogs(env,e.id);
-      return {at:e.at,name:e.name,kind:e.kind,message:logs.find(log=>log.message)?.message,sms:logs.map(log=>log.state)};
+      return {at:e.at,name:e.name,kind:e.kind,partial:e.partial,items:e.records,
+        message:logs.find(log=>log.message)?.message,sms:logs.map(log=>log.state),sentAt:logs.map(log=>log.at)};
     }));
     const dates=[toolDay(Date.now()),toolDay(Date.now()-86400000)];
-    const reminders=await Promise.all(dates.map(async date=>{
+    const reminders=await Promise.all([...dates,'manual'].map(async date=>{
       const r=await (await checked(await gcs(env,'/o?maxResults=40&prefix='+encodeURIComponent('tool-sms/'+date+'-')))).json();
       return Promise.all((r.items||[]).map(async item=>{
         const detail=await (await checked(await gcs(env,'/o/'+encodeURIComponent(item.name)+'?alt=media'))).json();
-        return {at:detail.at,recipient:item.name.endsWith('-worker.json')?'작업자':'관리자',state:detail.state,message:detail.message};
+        return {at:detail.at,recipient:detail.recipient || (date==='manual'||item.name.endsWith('-worker.json')?'작업자':'관리자'),
+          state:detail.state,message:detail.message,name:detail.name,items:detail.items,
+          kind:detail.kind || (date==='manual'?'수동 독촉':item.name.includes(date+'-16-')?'자동 독촉 (16:00)':'자동 독촉 (09:00)')};
       }));
     }));
-    return json({transactions,reminders:reminders.flat()});
+    const uniqueReminders=[...new Map(reminders.flat().map(record=>[
+      JSON.stringify([record.at,record.kind,record.recipient,record.name,record.message]),record
+    ])).values()];
+    return json({transactions,reminders:uniqueReminders,
+      smsReady:Boolean(env.SOLAPI_API_KEY&&env.SOLAPI_API_SECRET&&toolPhone(env.SOLAPI_FROM)&&toolPhone(env.TOOL_ADMIN_PHONE))});
   }
   const person = await toolPerson(request, env);
   if (person.role !== 'worker') fail(403, '작업자 카드가 필요합니다');
@@ -409,10 +427,10 @@ async function toolSmsLogs(env,id) {
     return r.ok ? await r.json() : {state:'발송 대기'};
   }));
 }
-async function sendToolSms(env,key,to,message,previousGeneration='0') {
+async function sendToolSms(env,key,to,message,previousGeneration='0',metadata={}) {
   if (!env.SOLAPI_API_KEY || !env.SOLAPI_API_SECRET || !toolPhone(env.SOLAPI_FROM) || !toolPhone(to)) return;
   const name=encodeURIComponent('tool-sms/'+key+'.json');
-  const write=(state,generation)=>gcs(env,'/o?uploadType=media&name='+name+'&ifGenerationMatch='+generation,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state,message,at:new Date().toISOString()})},true);
+  const write=(state,generation)=>gcs(env,'/o?uploadType=media&name='+name+'&ifGenerationMatch='+generation,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...metadata,state,message,at:new Date().toISOString()})},true);
   const claim=await write('발송 중',previousGeneration);
   if (claim.status===412) return;
   const {generation}=await (await checked(claim)).json();
@@ -455,7 +473,9 @@ async function scheduledTools(env,at) {
     for(const [worker,group] of groups) {
       const text='[Aurora] '+group.name+' 미반납 '+group.items.join(', ').slice(0,230)+' · 공구실에 반납해 주세요.';
       const key=today+'-'+hour+'-'+worker;
-      await Promise.allSettled([sendToolSms(env,key+'-worker',group.phone,text),sendToolSms(env,key+'-admin',env.TOOL_ADMIN_PHONE,text)]);
+      const metadata={kind:'자동 독촉 ('+String(hour).padStart(2,'0')+':00)',name:group.name,items:group.items};
+      await Promise.allSettled([sendToolSms(env,key+'-worker',group.phone,text,'0',{...metadata,recipient:'작업자'}),
+        sendToolSms(env,key+'-admin',env.TOOL_ADMIN_PHONE,text,'0',{...metadata,recipient:'관리자'})]);
     }
   }
   for(const t of Object.values(doc.toolTransactions||{}).filter(t=>Date.parse(t.at)>at-86400000)) {

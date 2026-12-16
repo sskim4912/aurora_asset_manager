@@ -10,6 +10,7 @@ card = "a" * 64
 items = [{"id":f"AURORA-00{i}","name":f"공구 {i}","kit":[],"status":"상","stamp":"stored"} for i in (1,2)]
 loans = []
 messages = []
+sms_rows = []
 asset_data = json.loads((root / "assets.json").read_text())
 asset_data["assets"] = [dict(asset_data["assets"][0], id=t["id"], item=t["name"],
                              category="공기구", model="", tool={"state":"stored"}) for t in items]
@@ -22,7 +23,7 @@ def route_handler(route):
     elif path == "/api/data":
         route.fulfill(json=asset_data,headers={"X-Generation":"1"})
     elif path == "/api/tools/admin-sms":
-        route.fulfill(json={"transactions":[],"reminders":[]})
+        route.fulfill(json={"transactions":sms_rows,"reminders":[],"smsReady":True})
     elif path == "/api/tools/manual-reminder":
         route.fulfill(json={"groups":[]} if req.method=="GET" else {})
     elif path == "/api/tools/card":
@@ -81,7 +82,14 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="문자 발송 기록").click()
     expect(page.get_by_role("heading",name="문자 발송 기록",exact=True)).to_be_visible()
     expect(page.locator("#tool-inventory-view")).to_be_hidden()
+    expect(page.get_by_role("columnheader",name="발송 일시")).to_be_visible()
+    expect(page.get_by_text("발송 기록이 없습니다.")).to_be_visible()
+    sms_rows.append({"at":"2026-12-16T01:00:00.000Z","sentAt":["2026-12-16T01:00:01.000Z",None],
+                     "name":"테스트 작업자","kind":"out","items":["공구 1"],"sms":["발송 접수","발송 대기"],
+                     "message":"반출 완료 안내"})
     page.reload()
+    expect(page.get_by_role("cell",name="공구 1",exact=True)).to_have_count(2)
+    expect(page.get_by_role("cell",name="발송 접수",exact=True)).to_be_visible()
     expect(page.locator("#tool-inventory-view")).to_be_hidden()
     expect(page.locator(".hdr")).to_be_hidden()
     expect(page.get_by_role("navigation",name="공구 관리")).to_be_visible()
@@ -91,7 +99,7 @@ with sync_playwright() as pw:
     page.set_viewport_size({"width":360,"height":760})
     def authenticate():
         page.goto(origin+"/tool-kiosk#card="+card)
-        expect(page.get_by_role("button",name="반출하기")).to_be_visible()
+        expect(page.get_by_role("button",name="대여하기")).to_be_visible()
         expect(page.get_by_role("navigation",name="공구 관리")).to_be_visible()
     def scan(id, count):
         page.evaluate("(id) => { window.testQR = id; }",id)
@@ -106,11 +114,19 @@ with sync_playwright() as pw:
         page.get_by_role("button",name="촬영 시작").click()
         page.get_by_role("button",name="반출 확정" if out else "반납 확정",exact=True).click(timeout=8000)
         expect(page.get_by_role("heading",name="반출 완료" if out else "반납 완료")).to_be_visible()
+    page.goto(origin+"/tool-kiosk")
+    expect(page.locator("#tool-steps [aria-current]")).to_have_text("카드 확인")
+    expect(page.get_by_text("카드 주소로 들어가기")).to_have_count(0)
     authenticate()
-    page.get_by_role("button",name="반출하기").click()
+    expect(page.locator("#tool-steps [aria-current]")).to_have_text("업무 선택")
+    page.get_by_role("button",name="대여하기").click()
+    expect(page.locator("#tool-mode")).to_have_text("대여 진행 중")
     expect(page.locator("#scanner-state")).to_contain_text("인식 대기")
     scan(items[0]["id"],1)
     scan(items[1]["id"],2)
+    page.get_by_role("button",name="공구 1 빼기").click()
+    expect(page.locator("#count")).to_have_text("1")
+    scan(items[0]["id"],2)
     capture(True)
     page.get_by_role("button",name="처음으로").click()
     authenticate()

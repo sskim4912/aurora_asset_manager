@@ -3,13 +3,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>공구 관리 · Aurora</title>
-<link rel="stylesheet" href="/tool-ui.css?v=3">
+<link rel="stylesheet" href="/tool-ui.css?v=4">
 <body class="tool-page">
 <div class="tool-shell">
 <nav class="tool-nav" aria-label="공구 관리">
 <a class="tool-brand" href="/?toolAdmin=1">공구 관리 시스템</a>
 <a href="/?toolAdmin=1">공구 현황</a>
-<a href="/tool-workers">작업자 관리 · NFC 카드</a>
+<a href="/tool-workers">작업자·NFC 관리</a>
 <a href="/?toolAdmin=1&tools=unreturned">미반납 현황</a>
 <a href="/?toolAdmin=1&tools=sms">문자 발송 기록</a>
 <a href="/tool-kiosk" aria-current="page">작업자 대여·반납</a>
@@ -17,9 +17,14 @@
 </nav>
 <main class="tool-kiosk tool-workspace">
 <header class="tool-heading"><h1>공구 대여·반납</h1></header>
+<div class="tool-flow-head">
+<ol id="tool-steps" class="tool-steps" aria-label="대여·반납 진행 단계">
+<li>카드 확인</li><li>업무 선택</li><li>공구 QR 스캔</li><li>촬영·완료</li>
+</ol><span id="tool-mode" class="tool-badge" hidden></span>
+</div>
 <p id="status" role="status"></p>
 <section id="content"></section>
 </main>
 </div>
-<script src="/tool-kiosk.js?v=tool-stages-2" defer></script>
+<script src="/tool-kiosk.js?v=tool-flow-4" defer></script>
 </html>

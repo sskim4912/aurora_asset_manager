@@ -6,7 +6,7 @@
 (function () { var NEW = 'https://aurora-asset-manager.sskim4912.workers.dev/'; if (NEW && location.hostname === 'sskim4912.github.io') location.replace(NEW + location.search + location.hash); })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#312e81">
-<link rel="stylesheet" href="/tool-ui.css?v=3">
+<link rel="stylesheet" href="/tool-ui.css?v=4">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -1340,7 +1340,7 @@ function auditCardHTML(noCoord) {
 /* ── 자산 화면 ── */
 function renderAssets() {
   const c = catalog(); const items = UI.cat === '전체' ? [] : UI.cat==='자재'?[...new Set(DOC.assets.filter(isMaterial).map(a=>a.item))]:c[UI.cat];
-  const sel = (key, all, list) => `<select class="sel" onchange="UI.${key}=this.value;${key === 'cat' ? "UI.item='전체';UI.filter='all';UI.sel.clear();if(UI.cat==='자재')UI.mode='list';render()" : 'refreshList()'}">${['전체', ...list].map(k => `<option ${UI[key] === k ? 'selected' : ''} value="${esc(k)}">${k === '전체' ? all : esc(k)}</option>`).join('')}</select>`;
+  const sel = (key, all, list) => `<select class="sel" onchange="UI.${key}=this.value;${key === 'cat' ? "UI.item='전체';UI.filter='all';UI.sel.clear();if(UI.cat==='자재')UI.mode='list';render()" : 'refreshList()'}">${['전체', ...list].map(k => `<option ${UI[key] === k ? 'selected' : ''} value="${esc(k)}">${k === '전체' ? all : esc(key==='cat'?categoryLabel(k):k)}</option>`).join('')}</select>`;
   const fk = FILTER_KO[UI.filter];
   const toolbar = `
   <div class="toolbar">
@@ -1360,7 +1360,7 @@ function renderAssets() {
     </div>
     <div class="secondary-actions">
       <div class="paper-seg">${[['list', '목록'], ['map', '지도']].map(([k, l]) => `<button class="${UI.mode === k ? 'on' : ''}" onclick="UI.mode='${k}';render()">${icon(k === 'map' ? 'map' : 'list', 15)} ${l}</button>`).join('')}</div>
-      <div class="dd"><button class="btn" onclick="toggleDD(this)">${icon('file',16)} 엑셀 등록·다운로드 ${icon('down',14)}</button><div class="dd-menu excel-menu"><div class="excel-groups"><section><strong>비품·공기구</strong><button onclick="downloadTemplate('assets')">양식 받기</button><button onclick="pickExcel('assets')">일괄 등록</button><button onclick="exportExcel('assets')">내보내기</button></section><section><strong>자재</strong><button onclick="downloadTemplate('materials')">양식 받기</button><button onclick="materialExcelPick()">일괄 등록</button><button onclick="exportExcel('materials')">내보내기</button></section></div><p class="hint">처음이라면 양식을 먼저 받아주세요.</p></div></div>
+      <div class="dd"><button class="btn" onclick="toggleDD(this)">${icon('file',16)} 엑셀 등록·다운로드 ${icon('down',14)}</button><div class="dd-menu excel-menu"><div class="excel-groups"><section><strong>비품·공구</strong><button onclick="downloadTemplate('assets')">양식 받기</button><button onclick="pickExcel('assets')">일괄 등록</button><button onclick="exportExcel('assets')">내보내기</button></section><section><strong>자재</strong><button onclick="downloadTemplate('materials')">양식 받기</button><button onclick="materialExcelPick()">일괄 등록</button><button onclick="exportExcel('materials')">내보내기</button></section></div><p class="hint">처음이라면 양식을 먼저 받아주세요.</p></div></div>
     </div>
     <div class="list-head"><span id="asset-count"></span>${fk ? `<span class="chip on" onclick="setFilter('all')">${fk} ✕</span>` : ''}</div>
   </div>
@@ -1379,16 +1379,16 @@ function renderToolDashboard(toolbar) {
   ];
   return `<div class="tool-shell tool-dashboard">
   <nav class="tool-nav" aria-label="공구 관리">
-    <strong class="tool-brand">공구 관리 시스템</strong>
+    <a class="tool-brand" href="/?toolAdmin=1">공구 관리 시스템</a>
     <button type="button" data-tool-nav="all" onclick="showToolInventory('all')">공구 현황</button>
-    <a href="/tool-workers">작업자 관리 · NFC 카드</a>
+    <a href="/tool-workers">작업자·NFC 관리</a>
     <button type="button" data-tool-nav="unreturned" onclick="showToolInventory('unreturned')">미반납 현황</button>
     <button type="button" data-tool-nav="sms" onclick="openToolSmsHistory()">문자 발송 기록</button>
     <a href="/tool-kiosk">작업자 대여·반납</a>
     <a href="/">Aurora 홈</a>
   </nav>
   <div class="tool-workspace">
-    <section id="tool-sms-view" class="tool-panel" hidden></section>
+    <div id="tool-sms-view" hidden></div>
     <div id="tool-inventory-view">
     <header class="tool-heading"><h1 id="tool-dashboard-title" tabindex="-1">공구 현황</h1><span class="tool-badge">자동 미반납 알림 · 16시 / 다음 날 09시</span></header>
     <div class="tool-metrics">${metrics.map(([label,count,filter])=>`<button class="btn tool-panel" type="button" onclick="setToolFilter('${filter}')">${label}<strong>${count}개</strong></button>`).join('')}</div>
@@ -1437,15 +1437,31 @@ async function openToolSmsHistory() {
   panel.hidden=false;
   document.querySelectorAll('[data-tool-nav]').forEach(button=>button.removeAttribute('aria-current'));
   document.querySelector('[data-tool-nav="sms"]')?.setAttribute('aria-current','page');
-  panel.innerHTML='<h1>문자 발송 기록</h1><p role="status">불러오는 중…</p>';
+  panel.innerHTML='<header class="tool-heading"><h1>문자 발송 기록</h1></header><p role="status">불러오는 중…</p>';
   try {
-    const {transactions:rows,reminders}=await (await apiRequest('/api/tools/admin-sms')).json();
+    const {transactions,reminders,smsReady}=await (await apiRequest('/api/tools/admin-sms')).json();
     if (!panel.isConnected || panel.hidden) return;
-    panel.innerHTML=`<h1>문자 발송 기록</h1><p>발송 접수는 솔라피가 요청을 받은 상태입니다.</p>
-      <h2>반출·반납</h2>${rows.map(r=>`<article class="tool-sms-record"><strong>${esc(r.name)} · ${esc(fmtAt(r.at))}</strong><p>${esc(r.message||'발송 문구 기록 없음')}</p><span class="tool-badge">작업자 ${esc(r.sms[0])}</span> <span class="tool-badge">관리자 ${esc(r.sms[1])}</span></article>`).join('')||'<p>발송 기록이 없습니다.</p>'}
-      <h2>미반납 안내</h2>${reminders.map(r=>`<article class="tool-sms-record"><strong>${esc(fmtAt(r.at))} · ${esc(r.recipient)} · ${esc(r.state)}</strong><p>${esc(r.message||'발송 문구 기록 없음')}</p></article>`).join('')||'<p>최근 미반납 문자 기록이 없습니다.</p>'}`;
+    const logs=transactions.flatMap(r=>r.sms.map((state,index)=>({
+      at:r.sentAt?.[index],sortAt:r.sentAt?.[index]||r.at,name:r.name,items:r.items,
+      kind:r.kind==='out'?'반출':r.partial?'부분 반납':'반납',
+      recipient:index===0?'작업자':'관리자',state,message:r.message
+    }))).concat(reminders).sort((a,b)=>(b.sortAt||b.at||'').localeCompare(a.sortAt||a.at||''));
+    const headings=['발송 일시','작업자','수신 대상','대상 공구','발송 구분','결과','내용'];
+    panel.innerHTML=`<header class="tool-heading"><h1>문자 발송 기록</h1><span class="tool-badge ${smsReady?'ready':''}">${smsReady?'문자 발송 설정 등록됨':'문자 발송 설정 확인 필요'}</span></header>
+      <section class="tool-panel"><h2>미반납 자동 독촉</h2><p>당일 16:00 · 다음 날 09:00 자동 알림</p><p class="tool-note">같은 작업자에게 5분 이내 수동 요청이 반복되면 한 번만 처리합니다.</p></section>
+      <section class="tool-panel"><h2>작업자별 미반납 공구</h2><div data-tool-reminders></div></section>
+      <section class="tool-panel"><h2>최근 자동·수동 문자 기록 <span class="tool-badge">${logs.length}건</span></h2>
+      <p class="tool-note">발송 접수는 솔라피 접수 결과입니다. 휴대전화 수신 여부는 이 표에 표시되지 않습니다.</p>
+      <table class="tool-table tool-sms-table"><thead><tr>${headings.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead>
+      <tbody>${logs.map(r=>{
+        const cells=[esc(r.at?fmtAt(r.at):'—'),esc(r.name||'—'),esc(r.recipient||'—'),esc(r.items?.join(', ')||'—'),esc(r.kind||'—'),
+          `<span class="tool-badge ${r.state==='발송 접수'?'ready':r.state==='발송 실패'?'alert':''}">${esc(r.state||'—')}</span>`,
+          r.message?`<details><summary>보기</summary><p class="tool-message-text">${esc(r.message)}</p></details>`:'—'];
+        return `<tr>${cells.map((cell,i)=>`<td data-label="${headings[i]}">${cell}</td>`).join('')}</tr>`;
+      }).join('')||'<tr><td colspan="7">발송 기록이 없습니다.</td></tr>'}</tbody></table></section>`;
+    void loadToolReminders(panel.querySelector('[data-tool-reminders]'));
   } catch(e) {
-    if(panel.isConnected && !panel.hidden) panel.innerHTML=`<h1>문자 발송 기록</h1><p role="alert">${esc(e.message)}</p><button class="btn" onclick="openToolSmsHistory()">다시 불러오기</button>`;
+    if(panel.isConnected && !panel.hidden) panel.innerHTML=`<header class="tool-heading"><h1>문자 발송 기록</h1></header><p role="alert">${esc(e.message)}</p><button class="btn" onclick="openToolSmsHistory()">다시 불러오기</button>`;
   }
 }
 function toolEvidence(path,label) {
@@ -1464,7 +1480,7 @@ function assetFilterItems() {
 function openAssetFilters() {
   const options = (values, selected) => values.map(([v, text]) => `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(text)}</option>`).join('');
   openModal(`<div class="m-head"><h2>필터·정렬</h2><button class="icon-btn" onclick="closeModal()" aria-label="닫기">×</button></div><div class="m-body filter-fields">
-    <label>분류<select class="inp" id="filter-category" onchange="assetFilterItems()">${options([['전체','분류 전체'], ...CATEGORIES.map(x=>[x,x])], UI.cat)}</select></label>
+    <label>분류<select class="inp" id="filter-category" onchange="assetFilterItems()">${options([['전체','분류 전체'], ...CATEGORIES.map(x=>[x,categoryLabel(x)])], UI.cat)}</select></label>
     <label>품목<select class="inp" id="filter-item"></select></label>
     <label>위치<select class="inp" id="filter-location">${options([['전체','위치 전체'], ...DOC.locations.map(x=>[x,x])], UI.loc)}</select></label>
     <label>정렬<select class="inp" id="filter-sort">${options(SORTS, UI.sort.k)}</select></label>
@@ -1562,12 +1578,12 @@ function updateAssetList() {
       <td>${esc(a.leaseContact || '—')}</td><td onclick="event.stopPropagation()">${a.leaseTel ? `<a class="link" href="tel:${esc(a.leaseTel.replace(/[^0-9+]/g, ''))}">${esc(a.leaseTel)}</a>` : '—'}</td><td>${stBadge(a)}</td></tr>`).join('')}</tbody>` : `${th('id', '관리번호', 118)}<th style="width:62px">사진</th><th style="width:52px">NFC</th>${th('name', '품목 · 모델')}${TV?'':th('category', '분류', 120)}${th('location', '위치')}${th('qty', '수량', 70)}${th('status', '상태', 96)}${th('sched', '일정', 120)}${TV?'':th('updated', '최종 변경', 96)}</tr></thead>
     <tbody>${list.map(a => `<tr class="${UI.sel.has(a.id) ? 'picked' : ''} ${toolDays(a)<0?'tool-overdue':''}" onclick="openAsset('${a.id}')">
       <td class="ck" onclick="event.stopPropagation()"><input type="checkbox" ${UI.sel.has(a.id) ? 'checked' : ''} onclick="selOne('${a.id}',this.checked)"></td>
-      <td class="mono">${a.id}</td><td onclick="event.stopPropagation()">${photoCell(a)}</td><td onclick="event.stopPropagation()">${nfcButton(a)}</td><td class="nm">${esc(a.item)}${isLease(a) ? ' <span class="tag-lease">임대</span>' : ''}<div class="ri-sub" style="font-weight:400">${esc(shortModel(a.model))}</div>${toolSummary(a)}${reasonsHTML(a)}</td>${TV?'':`<td>${esc(a.category)}</td>`}<td>${esc(a.location||'위치 미등록')}${hasCoord(a) ? '' : ' <span class="no-coord" title="좌표 없음">●</span>'}</td>
+      <td class="mono">${a.id}</td><td onclick="event.stopPropagation()">${photoCell(a)}</td><td onclick="event.stopPropagation()">${nfcButton(a)}</td><td class="nm">${esc(a.item)}${isLease(a) ? ' <span class="tag-lease">임대</span>' : ''}<div class="ri-sub" style="font-weight:400">${esc(shortModel(a.model))}</div>${toolSummary(a)}${reasonsHTML(a)}</td>${TV?'':`<td>${esc(categoryLabel(a.category))}</td>`}<td>${esc(a.location||'위치 미등록')}${hasCoord(a) ? '' : ' <span class="no-coord" title="좌표 없음">●</span>'}</td>
       <td class="qty">${isMaterial(a)?matAvailable(a):a.qty+' '+a.unit}</td><td>${stBadge(a)}</td><td>${sch(a)}</td>${TV?'':`<td class="muted" style="font-size:12.5px">${relTime(a.updatedAt)}</td>`}</tr>`).join('')}</tbody>`}
   </table></div>
   <div class="mlist">${list.map(a => { const s = schedOf(a); return `
     <div class="mcard has-thumb ${toolDays(a)<0?'tool-overdue':''}" onclick="openAsset('${a.id}')">
-      <div class="mc-top"><span class="mono sub" style="margin:0">${a.id} · ${esc(a.category)}</span>${stBadge(a)}</div>
+      <div class="mc-top"><span class="mono sub" style="margin:0">${a.id} · ${esc(categoryLabel(a.category))}</span>${stBadge(a)}</div>
       <div class="mc-name">${esc(a.item)}${isLease(a) ? ' <span class="tag-lease">임대</span>' : ''} <span class="qty" style="font-size:13px;color:var(--sub)">${isMaterial(a)?matAvailable(a):a.qty+' '+a.unit}</span></div>
       ${shortModel(a.model) ? `<div class="mc-sub" style="margin-bottom:3px">${esc(shortModel(a.model))}</div>` : ''}
       ${toolSummary(a)}${reasonsHTML(a)}
@@ -1585,6 +1601,7 @@ function leaseLeft(a) { if (a.out) return '<span class="muted">반납됨</span>'
   return `<span class="due ${r < 0 ? 'red' : r <= 14 ? 'amber' : 'gray'}">${ddText(r)}</span>`; }
 /* ── 체크해서 한꺼번에: 상태 바꾸기 · 라벨 인쇄 · 현장 종료 ── */
 /* 공기구: 세트 구성은 본체 관리번호 아래 보관, 반출별 수량과 회수 이력은 독립 보존 */
+const categoryLabel = value => value==='공기구'?'공구':value;
 const isTool = a => a?.category === '공기구';
 const toolState = a => isTool(a) ? (a.tool?.state || 'unknown') : '';
 const toolDays = a => !a.out && toolState(a)==='out' && a.tool.due ? (dday(a.tool.due) ?? Infinity) : Infinity;
@@ -1614,19 +1631,20 @@ function toolFiltersHTML(){
 function toolReminderLabel(last) {
   return last ? fmtAt(last.at)+' · '+last.state : '발송 기록 없음';
 }
-async function loadToolReminders() {
-  const panel=$('tool-reminders');
+async function loadToolReminders(panel=$('tool-reminders')) {
   if(!panel || panel.dataset.loaded)return;
   panel.dataset.loaded='true';
   panel.textContent='미반납자 확인 중…';
   try {
     const {groups}=await (await apiRequest('/api/tools/manual-reminder')).json();
     panel.innerHTML=groups.length?groups.map(group=>`
-      <div class="tool-line"><strong>${esc(group.name||'작업자 미기록')}</strong> · ${esc(group.items.join(', '))}
+      <div class="tool-reminder-row"><strong>${esc(group.name||'작업자 미기록')}</strong>${group.phone?` <span class="tool-note">${esc(group.phone.replace(/^(\d{3})(\d{3,4})(\d{4})$/,'$1-$2-$3'))}</span>`:''}
+      <ul>${group.loans?.map(loan=>`<li>${esc(loan.id+' · '+loan.name)}${loan.at?` <small>${esc(fmtAt(loan.at))}</small>`:''} <span class="tool-badge ${loan.missing||(loan.due&&loan.due<ymd(new Date()))?'alert':''}">${loan.missing?'구성품 미반납':loan.due&&loan.due<ymd(new Date())?'기한 초과':'반출 중'}</span></li>`).join('')||group.items.map(item=>`<li>${esc(item)}</li>`).join('')}</ul>
+      <div class="tool-actions">
       <span role="status">${esc(toolReminderLabel(group.last))}</span>
       <button class="btn" data-reminder="${esc(group.id)}" ${group.enabled?'':'disabled'}>문자 보내기</button>
       <details ${group.last?.message?'':'hidden'}><summary>최근 발송 문구</summary><p class="tool-message-text">${esc(group.last?.message||'')}</p></details>
-      ${group.enabled?'':'<small>연락처 또는 문자 설정 확인 필요</small>'}</div>`).join(''):'미반납 내역이 없습니다.';
+      ${group.enabled?'':'<small>연락처 또는 문자 설정 확인 필요</small>'}</div></div>`).join(''):'미반납 내역이 없습니다.';
     for(const button of panel.querySelectorAll('[data-reminder]')) {
       button.onclick=async()=>{
         button.disabled=true;
@@ -1637,6 +1655,7 @@ async function loadToolReminders() {
           const details=button.nextElementSibling;
           details.hidden=!last?.message;
           details.querySelector('p').textContent=last?.message||'';
+          if(panel.closest('#tool-sms-view') && panel.isConnected) void openToolSmsHistory();
         } catch(error) {
           status.textContent=error.message;
         } finally {
@@ -1675,7 +1694,7 @@ function toolDetail(a){
     if(state==='repair')actions.push(`<button class="btn primary" onclick="openTool('${a.id}','stored')">수리 완료·보관</button>`);
   }
   const misc=history.filter(e=>e.kind!=='out'&&!(e.kind==='return'&&!e.cancelled&&history.some(l=>l.id===e.loanId)));
-  return `<section class="tool-panel"><b>공기구 사용 현황</b>${toolSummary(a)}${state==='unknown'?'<p class="hint">처음 한 번, 실제 보관·반출 상태를 확인해 주세요.</p>':''}${state==='repair'?`<p class="hint">수리 장소 ${esc(t.place)} · ${esc(t.note||'')} · ${esc(fmtAt(t.at))}</p>`:''}<div class="tool-actions">${actions.join('')}</div>
+  return `<section class="tool-panel"><b>공구 사용 현황</b>${toolSummary(a)}${state==='unknown'?'<p class="hint">처음 한 번, 실제 보관·반출 상태를 확인해 주세요.</p>':''}${state==='repair'?`<p class="hint">수리 장소 ${esc(t.place)} · ${esc(t.note||'')} · ${esc(fmtAt(t.at))}</p>`:''}<div class="tool-actions">${actions.join('')}</div>
   <div class="tool-kit-head"><b>세트 구성품</b>${!a.out?`<button class="link" onclick="openToolKit('${a.id}')">구성 편집</button>`:''}</div><p class="hint">${a.toolKit?.length?esc(kitText(a.toolKit)):'등록된 구성품 없음 · 본체만 관리'}${t.components?`<br>기존 구성품 메모: ${esc(t.components)}`:''}</p>
   ${missing.map(m=>`<div class="tool-issue"><b>구성품 미반납</b><p>${esc(kitText(m.items))}</p><span>${esc(m.loan.borrower)} · ${esc(m.loan.place)}</span>${!a.out?`<button class="btn sm" onclick="openTool('${a.id}','recover','${m.loan.id}')">추가 반납 받기</button>`:''}</div>`).join('')}
   <div class="flabel" style="margin-top:14px">반출·반납 이력</div><table class="tool-history"><thead><tr><th scope="col">반출</th><th scope="col">반납 · 창고 보관</th></tr></thead><tbody>${toolHistoryRows(a)}</tbody></table>
@@ -3131,7 +3150,7 @@ function detailHTML(a) {
   const sm = shortModel(a.model);
   const acq = a.acq || acqOf(a.contract);
   return `
-  <div class="p-head"><div><div class="mono" style="color:var(--sub);font-size:13px">${a.id} · ${esc(a.category)}</div><h2>${esc(a.item)}${sm ? `<div style="font-size:15px;font-weight:600;color:var(--sub);margin-top:2px">${esc(sm)}</div>` : ''}</h2></div>
+  <div class="p-head"><div><div class="mono" style="color:var(--sub);font-size:13px">${a.id} · ${esc(categoryLabel(a.category))}</div><h2>${esc(a.item)}${sm ? `<div style="font-size:15px;font-weight:600;color:var(--sub);margin-top:2px">${esc(sm)}</div>` : ''}</h2></div>
     <button class="icon-btn" onclick="closeDrawer()" aria-label="닫기">${icon('x', 20)}</button></div>
   <div class="p-body">
     ${photoUrl(a) ? `<div class="asset-photo" onclick="showPhoto('${a.id}')"><img src="${photoUrl(a)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('err')"><span>사진 ${a.photo ? fmtAt(a.photo.at) : '방금'}${(a.photos || []).length > 1 ? ` · 이력 ${a.photos.length}장` : ''}</span></div>` : ''}
@@ -3243,7 +3262,7 @@ async function restoreAsset(id) {
 
 function itemOptions(sel) {
   const c = catalog();
-  return `<option value="">품목을 고르세요</option>` + CATEGORIES.map(k => `<optgroup label="${esc(k)}">${c[k].map(it => `<option ${sel === it ? 'selected' : ''} value="${esc(it)}">${esc(it)}</option>`).join('')}</optgroup>`).join('');
+  return `<option value="">품목을 고르세요</option>` + CATEGORIES.map(k => `<optgroup label="${esc(categoryLabel(k))}">${c[k].map(it => `<option ${sel === it ? 'selected' : ''} value="${esc(it)}">${esc(it)}</option>`).join('')}</optgroup>`).join('');
 }
 /* 위치: 목록에서 고르기 (최근 쓴 위치가 맨 위) + 새 위치 추가 (B2) */
 function locOptions(sel) {
@@ -4207,7 +4226,7 @@ function openSettings() {
       <div class="set-block">
         <h3>품목 추가</h3>
         <p class="hint" style="margin:2px 0 10px">새 품목은 모든 기기에 바로 적용돼요. 분류를 선택해 주세요. 자재는 별도 등록 화면에서 입력합니다.</p>
-        <div class="coord-row"><input class="inp" id="s-item" placeholder="예: 정수기"><select class="inp" id="s-item-cat">${CATEGORIES.map(k => `<option>${esc(k)}</option>`).join('')}</select></div>
+        <div class="coord-row"><input class="inp" id="s-item" placeholder="예: 정수기"><select class="inp" id="s-item-cat">${CATEGORIES.map(k => `<option value="${esc(k)}">${esc(categoryLabel(k))}</option>`).join('')}</select></div>
         <button class="btn" style="margin-top:8px;width:100%" onclick="addItem()">${icon('plus', 16)} 품목 추가</button>
         ${Object.keys(DOC.catalog || {}).length ? `<p class="hint">추가한 품목: ${Object.entries(DOC.catalog).map(([it, k]) => `${esc(it)} (${esc(k)})`).join(', ')}</p>` : ''}
       </div>

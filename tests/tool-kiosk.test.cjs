@@ -39,6 +39,10 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
       if(!roster)return new Response('',{status:404});
       return Response.json(u.searchParams.has('alt')?roster:{generation:String(rosterGeneration)});
     }
+    if(u.searchParams.has('prefix')){
+      const prefix=u.searchParams.get('prefix');
+      return Response.json({items:[...files.keys()].filter(key=>key.startsWith(prefix)).map(name=>({name}))});
+    }
     if(name?.startsWith('tool-sms/')){
       if(files.has(name)&&u.searchParams.get('ifGenerationMatch')==='0')return new Response('',{status:412});
       files.set(name,opts.body);return Response.json({generation:'1'});
@@ -203,6 +207,11 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
     const {last} = await retried.json();
     assert.equal(last.state,'발송 실패');
     assert.match(last.message,/미반납[\s\S]*AURORA-032/);
+    const history=await call('admin-sms','',{headers:{Cookie:'__Host-aurora='+session+'.'+signature}});
+    assert.equal(history.status,200);
+    const smsHistory=await history.json();
+    assert.ok(smsHistory.transactions.some(row=>row.kind==='out'&&row.items.includes('드릴')));
+    assert.ok(smsHistory.reminders.some(row=>row.kind==='수동 독촉'&&row.items.includes('AURORA-032')&&row.state==='발송 실패'));
     assert.equal(smsCount,beforeReminder+1);
     delete env.SOLAPI_API_SECRET;
 
