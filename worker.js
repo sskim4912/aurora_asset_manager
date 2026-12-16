@@ -195,7 +195,7 @@ async function manageToolWorkers(request, env) {
   } else if (operation.action === 'issue') {
     const token = [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2,'0')).join('');
     worker.cardHash = await hashToolCard(token);
-    cardUrl = new URL('/tool-kiosk.html#card=' + token, request.url).href;
+    cardUrl = new URL('/tool-kiosk#card=' + token, request.url).href;
   } else {
     worker.cardHash = null;
   }

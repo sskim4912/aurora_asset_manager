@@ -28,7 +28,7 @@ const validCardToken = value => /^[a-f0-9]{64}$/.test(value);
 function cardFromUrl(value) {
   try {
     const url = new URL(value);
-    if (url.origin !== location.origin || url.pathname !== '/tool-kiosk.html') return '';
+    if (url.origin !== location.origin || !['/tool-kiosk.html', '/tool-kiosk'].includes(url.pathname)) return '';
     const token = new URLSearchParams(url.hash.slice(1)).get('card') || '';
     return validCardToken(token) ? token : '';
   } catch {

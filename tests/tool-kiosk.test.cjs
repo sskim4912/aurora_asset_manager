@@ -104,7 +104,9 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
       const response = await manage({action:'issue',id:workerId});
       assert.equal(response.status,200);
       const {cardUrl} = await response.json();
-      return new URLSearchParams(new URL(cardUrl).hash.slice(1)).get('card');
+      const url = new URL(cardUrl);
+      assert.equal(url.pathname,'/tool-kiosk');
+      return new URLSearchParams(url.hash.slice(1)).get('card');
     };
     const first = await issueCard(id);
     assert.equal((await call('list',first)).status,200);
