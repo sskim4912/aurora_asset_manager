@@ -1,6 +1,6 @@
 :root{
   --tool-ink:#172235;--tool-muted:#546176;--tool-blue:#2456c7;--tool-bg:#f3f5f9;--tool-line:#dce3ee;
-  --tool-nav-size:16px;--tool-page-title-size:var(--tool-label-size);--tool-section-size:var(--tool-label-size);
+  --tool-sidebar-width:228px;--tool-nav-size:16px;--tool-page-title-size:var(--tool-label-size);--tool-section-size:var(--tool-label-size);
   --tool-list-title-size:var(--tool-label-size);--tool-label-size:calc(var(--tool-nav-size) - 2px);--tool-heading-weight:700;
 }
 .tool-page{margin:0;background:var(--tool-bg);color:var(--tool-ink);font:15px/1.5 system-ui,sans-serif}
@@ -140,7 +140,7 @@
 :root{--tool-font:"Malgun Gothic","맑은 고딕","Noto Sans KR",system-ui,sans-serif}
 .tool-page,#app.tool-only{font:var(--tool-label-size)/1.5 var(--tool-font)}
 #app.tool-only>#view{max-width:none;width:100%;padding:0}
-.tool-shell,#app.tool-only .tool-shell{grid-template-columns:228px minmax(0,1fr);min-height:100vh;gap:0}
+.tool-shell,#app.tool-only .tool-shell{grid-template-columns:var(--tool-sidebar-width) minmax(0,1fr);min-height:100vh;gap:0}
 .tool-shell>.tool-nav,#app.tool-only .tool-nav{top:0;border-radius:0;border-width:0 1px 0 0;min-height:100dvh;padding:16px 12px;gap:4px}
 .tool-nav a,.tool-nav button{
   font:var(--tool-heading-weight) var(--tool-nav-size)/1.3 var(--tool-font);
@@ -256,3 +256,39 @@ body:has(#app.tool-only) :is(#drawer,#modal,#scanner) *{
   font-size:var(--tool-label-size);
 }
 .tool-nav .tool-brand::before{font-family:var(--tool-font)}
+
+/* Keep the same navigation and title coordinates on each tool route. */
+.tool-page>.tool-shell,
+#app.tool-only .tool-shell{gap:0}
+.tool-shell .tool-workspace>.tool-heading,
+#tool-inventory-view>.tool-heading,
+#tool-sms-view>.tool-heading{
+  box-sizing:border-box;min-height:42px;align-items:center;padding-bottom:10px;margin:0 0 14px;
+}
+.tool-page .tool-workspace>.tool-heading,
+#app.tool-only .tool-workspace>.tool-heading{border-bottom:1px solid var(--tool-line)}
+@media(min-width:921px){
+  .tool-page>.tool-shell>.tool-nav,
+  #app.tool-only .tool-shell>.tool-nav{
+    position:fixed;inset:0 auto 0 0;width:var(--tool-sidebar-width);height:100dvh;
+    min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
+  }
+  .tool-page>.tool-shell>.tool-workspace,
+  #app.tool-only .tool-shell>.tool-workspace{grid-column:2;scrollbar-gutter:stable}
+  .tool-page>.tool-shell,
+  #app.tool-only #view:not(.map-mode) .tool-dashboard{height:100dvh;min-height:0;overflow:hidden}
+  .tool-page>.tool-shell>.tool-workspace,
+  #app.tool-only #view:not(.map-mode) .tool-workspace{height:100%;min-height:0;overflow:auto}
+}
+@media(max-width:920px){
+  .tool-page>.tool-shell>.tool-nav,
+  #app.tool-only .tool-shell>.tool-nav{padding:8px 10px}
+  .tool-page>.tool-shell>.tool-workspace,
+  #app.tool-only .tool-shell>.tool-workspace{padding:20px 16px 40px}
+}
+.tool-shell .tool-workspace>.tool-heading h1,
+#tool-inventory-view>.tool-heading h1,
+#tool-sms-view>.tool-heading h1{margin:0}
+@media(max-width:920px){
+  .tool-page>.tool-shell,#app.tool-only .tool-shell{align-content:start}
+}

@@ -26,6 +26,8 @@ def route_handler(route):
         route.fulfill(json={"transactions":sms_rows,"reminders":[],"smsReady":True})
     elif path == "/api/tools/manual-reminder":
         route.fulfill(json={"groups":[]} if req.method=="GET" else {})
+    elif path == "/api/tools/workers":
+        route.fulfill(json={"workers":[],"smsReady":True})
     elif path == "/api/tools/card":
         assert req.post_data_json["card"] == card
         route.fulfill(json={"name":"테스트 작업자","role":"worker"})
@@ -45,8 +47,8 @@ def route_handler(route):
             loans[:] = [t for t in loans if t["id"] != transaction["items"][0]["id"]]
         messages.append(transaction["kind"])
         route.fulfill(json={"partial":False,"sms":["발송 요청","발송 요청"]})
-    elif path in ("/","/tool-kiosk","/tool-kiosk.html","/tool-kiosk.js","/tool-ui.css","/material-core.js"):
-        file = "index.html" if path=="/" else "tool-kiosk.html" if path=="/tool-kiosk" else path.lstrip("/")
+    elif path in ("/","/tool-kiosk","/tool-kiosk.html","/tool-kiosk.js","/tool-workers","/tool-workers.js","/tool-ui.css","/material-core.js"):
+        file = "index.html" if path=="/" else path.lstrip("/")+".html" if path in ("/tool-kiosk","/tool-workers") else path.lstrip("/")
         route.fulfill(path=root / file)
     else:
         route.abort()
@@ -55,6 +57,26 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH") or None,args=["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"])
     ctx=browser.new_context(viewport={"width":1250,"height":820}, permissions=["camera"])
     ctx.route("**/*",route_handler)
+    navigation_page=ctx.new_page()
+    for width,height in ((1536,864),(1250,680),(390,780)):
+        navigation_page.set_viewport_size({"width":width,"height":height})
+        navigation_page.goto(origin+"/?toolAdmin=1")
+        reference=None
+        for menu,title in (("공구 현황","공구 현황"),("작업자·NFC 관리","작업자 관리"),
+                           ("미반납 현황","미반납 현황"),("문자 발송 기록","문자 발송 기록"),
+                           ("작업자 대여·반납","공구 대여·반납")):
+            navigation_page.get_by_role("navigation",name="공구 관리").get_by_role("link",name=menu,exact=True).click()
+            expect(navigation_page.get_by_role("heading",name=title,exact=True)).to_be_visible()
+            geometry=navigation_page.evaluate("""() => {
+              const nav=document.querySelector('.tool-nav');
+              const title=[...document.querySelectorAll('.tool-heading h1')].find(el=>el.getClientRects().length);
+              return [...[nav,...nav.children].map(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round)}),
+                      [Math.round(title.getBoundingClientRect().x),Math.round(title.getBoundingClientRect().y)]];
+            }""")
+            if reference is None:
+                reference=geometry
+            assert geometry==reference,(width,height,menu,geometry,reference)
+    navigation_page.close()
     page=ctx.new_page()
     errors=[]
     page.on("pageerror",lambda e: errors.append(str(e)))
@@ -86,14 +108,14 @@ with sync_playwright() as pw:
         expect(page.get_by_text("AURORA-002",exact=False).filter(visible=True).last).to_be_visible()
     page.get_by_role("button",name="창고 보관 2개").click()
     expect(page.locator("#asset-count")).to_have_text("2건")
-    page.get_by_role("button",name="미반납 현황",exact=True).click()
+    page.get_by_role("link",name="미반납 현황",exact=True).click()
     expect(page.locator("#tool-reminders")).to_have_text("미반납 내역이 없습니다.")
     expect(page.locator("#tool-overview-disclosure")).not_to_have_attribute("open","")
     page.locator("#tool-reminders").locator("..").locator("summary").click()
     expect(page.locator("#tool-reminders")).to_be_hidden()
     page.locator("#tool-reminders").locator("..").locator("summary").click()
     expect(page.locator("#tool-reminders")).to_be_visible()
-    page.get_by_role("button",name="문자 발송 기록").click()
+    page.get_by_role("link",name="문자 발송 기록").click()
     expect(page.get_by_role("heading",name="문자 발송 기록",exact=True)).to_be_visible()
     expect(page.locator("#tool-inventory-view")).to_be_hidden()
     expect(page.get_by_role("columnheader",name="발송 일시")).to_be_visible()
@@ -122,7 +144,7 @@ with sync_playwright() as pw:
     expect(page.locator("#tool-inventory-view")).to_be_hidden()
     expect(page.locator(".hdr")).to_be_hidden()
     expect(page.get_by_role("navigation",name="공구 관리")).to_be_visible()
-    page.get_by_role("button",name="공구 현황",exact=True).click()
+    page.get_by_role("link",name="공구 현황",exact=True).click()
     expect(page.locator("#tool-sms-view")).to_be_hidden()
     extra_assets = [dict(asset_data["assets"][0], id=f"AURORA-{i:03}",item=f"공구 {i}")
                     for i in range(3,43)]
