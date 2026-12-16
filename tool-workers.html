@@ -21,10 +21,11 @@ input{min-width:0;max-width:100%}h1{font-size:clamp(1.5rem,6vw,2rem)}section{ove
 <p id="sms"></p>
 <section id="register" hidden>
 <h2 id="form-heading">작업자 등록</h2>
+<p id="edit-card-status" hidden></p>
 <form id="worker-form">
 <label>이름 <input name="name" maxlength="80" required></label>
 <label>휴대전화 번호 <input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" required></label>
-<div class="actions"><button id="save-worker">저장하고 NFC 등록</button><button type="button" class="secondary" id="new-worker">새 작업자</button></div>
+<div class="actions"><button id="save-worker">저장하고 NFC 등록</button><button type="button" class="secondary" id="new-worker">새 작업자</button><button type="button" class="secondary" id="cancel-edit" hidden>취소</button></div>
 </form>
 </section>
 <section id="issued" hidden>
@@ -51,5 +52,5 @@ input{min-width:0;max-width:100%}h1{font-size:clamp(1.5rem,6vw,2rem)}section{ove
 <ul id="workers"></ul>
 </section>
 </main>
-<script src="/tool-workers.js?v=registration-2" defer></script>
+<script src="/tool-workers.js?v=worker-edit-3" defer></script>
 </html>

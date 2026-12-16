@@ -19,6 +19,12 @@ def serve(route):
             return
         operation = route.request.post_data_json
         if operation["action"] == "save":
+            if operation["id"]:
+                assert operation["id"] == workers[0]["id"]
+                assert operation["issueCard"] is False
+                workers[0].update(name=operation["name"], phone=operation["phone"])
+                route.fulfill(json={"id": workers[0]["id"], "worker": workers[0]})
+                return
             assert operation["phone"] == "01012345678"
             assert operation["issueCard"] is True
             worker = {"id": "worker-1", "name": operation["name"],
@@ -71,7 +77,25 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="저장하고 NFC 등록").click()
     expect(page.locator("#status")).to_contain_text("이미 등록된 전화번호")
     expect(page.locator("#workers li")).to_have_count(1)
+    edit = page.get_by_role("button", name="수정", exact=True)
+    edit.click()
+    expect(page.get_by_role("heading", name="테스트 작업자 정보 수정")).to_be_visible()
+    expect(page.locator("#edit-card-status")).to_have_text("NFC 카드 발급됨")
+    expect(page.get_by_role("button", name="저장하고 NFC 등록")).not_to_be_visible()
+    expect(phone).to_have_value("010-1234-5678")
+    name.fill("취소할 수정")
+    page.get_by_role("button", name="취소", exact=True).click()
+    expect(edit).to_be_focused()
+    expect(page.locator("#workers")).to_contain_text("테스트 작업자")
+    edit.click()
+    name.fill("수정한 작업자")
+    phone.fill("01098765432")
+    page.get_by_role("button", name="변경사항 저장").click()
+    expect(page.locator("#workers")).to_contain_text("수정한 작업자 · 010-9876-5432 · 카드 발급됨")
+    expect(page.locator("#issued")).to_be_hidden()
+    page.reload()
+    expect(page.locator("#workers")).to_contain_text("수정한 작업자 · 010-9876-5432 · 카드 발급됨")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors
-    print("PASS mobile registration, NFC confirmation, persisted list, duplicate and layout")
+    print("PASS mobile registration, NFC confirmation, persisted list, duplicate, edit, cancellation and layout")
     browser.close()

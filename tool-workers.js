@@ -48,14 +48,20 @@ function showWorkers() {
   for (const worker of workers) {
     if (!worker.name.toLowerCase().includes(query) && !(digits(query) && worker.phone.includes(digits(query)))) continue;
     const row = document.createElement('li');
+    row.dataset.workerId = worker.id;
     const name = document.createElement('strong');
     name.textContent = worker.name;
     row.append(name, ' · ' + formatPhone(worker.phone) + (worker.active ? ' · 카드 발급됨' : ' · 활성 카드 없음'), document.createElement('br'));
     row.append(action('수정', () => {
       if (busy) return;
       editing = worker.id;
-      saveButton.textContent = '수정 저장';
-      byId('form-heading').textContent = '작업자 수정';
+      saveButton.textContent = '변경사항 저장';
+      byId('form-heading').textContent = worker.name + ' 정보 수정';
+      byId('edit-card-status').textContent = worker.active ? 'NFC 카드 발급됨' : 'NFC 카드 미발급';
+      byId('edit-card-status').hidden = false;
+      byId('new-worker').hidden = true;
+      byId('cancel-edit').hidden = false;
+      statusLine.textContent = '';
       form.elements.name.value = worker.name;
       phoneField.value = formatPhone(worker.phone);
       form.elements.name.focus();
@@ -88,6 +94,9 @@ function resetForm() {
   form.reset();
   saveButton.textContent = '저장하고 NFC 등록';
   editing = '';
+  byId('edit-card-status').hidden = true;
+  byId('new-worker').hidden = false;
+  byId('cancel-edit').hidden = true;
   byId('form-heading').textContent = '작업자 등록';
 }
 async function save(operation) {
@@ -115,14 +124,19 @@ async function save(operation) {
       issued.hidden = false;
       byId('card-url').focus();
     }
-    if (operation.action === 'save') resetForm();
+    if (operation.action === 'save') {
+      resetForm();
+      if (operation.id) focusWorker(operation.id);
+    }
     if (operation.action === 'confirm') {
       closeIssue();
       statusLine.textContent = '카드 발급을 완료했습니다. 작업자 화면에서 사용할 수 있습니다.';
     } else if (result.cardUrl) {
       statusLine.textContent = '';
     } else {
-      statusLine.textContent = operation.action === 'save' ? '작업자를 저장했습니다. 목록에서 카드 발급을 누르세요.' : '카드 상태를 저장했습니다.';
+      statusLine.textContent = operation.action === 'save'
+        ? operation.id ? '작업자 정보를 수정했습니다.' : '작업자를 저장했습니다. 목록에서 카드 발급을 누르세요.'
+        : '카드 상태를 저장했습니다.';
     }
   } catch (error) {
     if (operation.action === 'save' && error.status === 409) {
@@ -139,9 +153,25 @@ async function save(operation) {
     saveButton.disabled = false;
   }
 }
+function focusWorker(id) {
+  const row = [...directory.children].find(item => item.dataset.workerId === id);
+  row?.querySelector('button')?.focus();
+}
+byId('cancel-edit').onclick = () => {
+  if (busy) return;
+  const id = editing;
+  resetForm();
+  statusLine.textContent = '';
+  focusWorker(id);
+};
 function showDuplicate(phone, id) {
   const worker = workers.find(worker => worker.id !== id && worker.phone === phone);
   if (!worker) return false;
+  if (id) {
+    statusLine.textContent = '이 번호는 ' + worker.name + ' 작업자에게 등록되어 있습니다.';
+    phoneField.focus();
+    return true;
+  }
   byId('filter').value = formatPhone(phone);
   showWorkers();
   statusLine.textContent = '이미 등록된 전화번호입니다. 아래 작업자 목록에서 카드를 관리하세요.';

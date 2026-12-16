@@ -117,7 +117,15 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
     assert.equal((await call('list',combinedCard)).status,401);
     assert.equal((await confirmCard(combinedResult.id,combinedCard)).status,200);
     assert.equal((await call('list',combinedCard)).status,200);
-    assert.equal((await manage({action:'save',name:'중복 발급',phone:'01000009898',issueCard:true})).status,409);
+    const edited = await manage({action:'save',id:combinedResult.id,name:'수정된 작업자',phone:'010-0000-9897'});
+    assert.equal(edited.status,200);
+    const editedResult = await edited.json();
+    assert.equal(editedResult.cardUrl,undefined);
+    assert.equal(editedResult.worker.active,true);
+    const editedLogin = await call('card','',{method:'POST',body:JSON.stringify({card:combinedCard})});
+    assert.equal((await editedLogin.json()).name,'수정된 작업자');
+
+    assert.equal((await manage({action:'save',name:'중복 발급',phone:'01000009897',issueCard:true})).status,409);
     const first = await issueCard(id);
     assert.equal((await call('list',first)).status,401);
     assert.equal((await confirmCard(id, 'a'.repeat(64))).status,409);
