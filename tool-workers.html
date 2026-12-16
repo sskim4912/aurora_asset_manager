@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>작업자·NFC 카드 관리 · Aurora</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf3fa;color:#163250;font:16px system-ui,sans-serif}
+main{max-width:780px;margin:auto;padding:24px 16px}section{background:#fff;border-radius:14px;padding:20px;margin:16px 0}
+button{min-height:44px;border:1px solid #155fa9;border-radius:8px;background:#155fa9;color:white;font:inherit;font-weight:700;padding:8px 14px;cursor:pointer}
+button:disabled{opacity:.55}button.secondary{background:white;color:#155fa9}a{color:#155fa9}
+label{display:block;margin:8px 0}input{display:block;width:100%;padding:8px;margin:5px 0 10px;font:inherit}li{padding:10px 0;border-bottom:1px solid #ddd}li button{margin:5px 8px 0 0}
+[hidden]{display:none!important}
+</style>
+<main>
+<a href="/">Aurora 홈</a>
+<h1>작업자·NFC 카드 관리</h1>
+<p id="status" role="status"></p>
+<p id="sms"></p>
+<section id="register" hidden>
+<h2 id="form-heading">작업자 등록</h2>
+<form id="worker-form">
+<label>이름 <input name="name" maxlength="80" required></label>
+<label>휴대전화 번호 <input name="phone" type="tel" autocomplete="off" required></label>
+<button>저장</button> <button type="button" class="secondary" id="reset">새 작업자</button>
+</form>
+</section>
+<section id="issued" hidden>
+<h2>카드 주소 기록</h2>
+<p>빈 NFC 카드에 기록한 뒤 키오스크에서 작업자 이름을 확인하세요. 아이폰에서는 NFC Tools의 사용자 정의 URL에 카드 주소를 붙여넣습니다.</p>
+<label>카드 주소 <input id="card-url" readonly autocomplete="off"></label>
+<button id="copy">주소 복사</button> <button id="write" hidden>Android NFC에 쓰기</button> <button id="hide" class="secondary">닫기</button>
+</section>
+<section id="directory" hidden>
+<h2>등록된 작업자</h2>
+<label>이름 또는 번호 검색 <input id="filter" type="search"></label>
+<ul id="workers"></ul>
+</section>
+</main>
+<script src="/tool-workers.js" defer></script>
+</html>

@@ -22,12 +22,22 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
   let stored = {version:12,assets:[{id:'AURORA-028',category:'공기구',item:'드릴',status:'상',location:'공구실',
     tool:{state:'stored',eventId:'initial'},toolKit:[{id:'bit',name:'드릴 비트',qty:3}]}]};
   const files = new Map();
+  let roster, rosterGeneration = 0;
   const originalFetch = global.fetch;
   global.fetch = async (input, opts={}) => {
     const u = new URL(input), name = u.searchParams.get('name');
     if (u.hostname==='oauth2.googleapis.com') return Response.json({access_token:'fixture',expires_in:3600});
     if(u.hostname==='api.solapi.com'){smsCount++;return Response.json({statusCode:'2000'});}
     assert.equal(u.hostname,'storage.googleapis.com');
+    if(name==='tool-private/workers.json'){
+      if(u.searchParams.get('ifGenerationMatch')!==String(rosterGeneration))return new Response('',{status:412});
+      roster=JSON.parse(opts.body);
+      return Response.json({generation:String(++rosterGeneration)});
+    }
+    if(u.pathname.endsWith('/tool-private%2Fworkers.json')){
+      if(!roster)return new Response('',{status:404});
+      return Response.json(u.searchParams.has('alt')?roster:{generation:String(rosterGeneration)});
+    }
     if(name?.startsWith('tool-sms/')){
       if(files.has(name)&&u.searchParams.get('ifGenerationMatch')==='0')return new Response('',{status:412});
       files.set(name,opts.body);return Response.json({generation:'1'});
@@ -47,7 +57,7 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
     return file?new Response(file):new Response('',{status:404});
   };
   const call=(path,token,options={})=>worker.fetch(new Request('https://aurora.test/api/tools/'+path,{
-    ...options,headers:{Origin:'https://aurora.test',Authorization:'Bearer '+token}
+    ...options,headers:{Origin:'https://aurora.test',Authorization:'Bearer '+token,...options.headers}
   }),env,{waitUntil(p){pending.push(p);}});
   const commit=(token,kind,id,stamp,counts,partial=false)=>{
     const body=new FormData();
@@ -79,5 +89,58 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
     assert.deepEqual(after.out,[]);
     assert.deepEqual(after.missing,[{id:'AURORA-028',name:'드릴 비트',qty:1}]);
     assert.match(stored.assets[0].toolHistory[1].returned.photoPath,/^photos\/tool-evidence\//);
+    assert.equal((await call('workers',card)).status,401);
+    const enc = new TextEncoder();
+    const session = (Date.now()+60000)+'.fixture';
+    const signer = await crypto.subtle.importKey('raw',enc.encode('aurora-session-v1:'+privateKey),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+    const signature = Buffer.from(await crypto.subtle.sign('HMAC',signer,enc.encode(session))).toString('base64url');
+    const manage = operation => call('workers','',{headers:{Cookie:'__Host-aurora='+session+'.'+signature},
+      ...(operation?{method:'POST',body:JSON.stringify(operation)}:{})});
+    const saved = await manage({action:'save',name:'신규 작업자',phone:'010-0000-9999'});
+    assert.equal(saved.status,200);
+    const {id} = await saved.json();
+    assert.equal((await manage({action:'save',name:'중복',phone:'01000009999'})).status,409);
+    const issueCard = async workerId => {
+      const response = await manage({action:'issue',id:workerId});
+      assert.equal(response.status,200);
+      const {cardUrl} = await response.json();
+      return new URLSearchParams(new URL(cardUrl).hash.slice(1)).get('card');
+    };
+    const first = await issueCard(id);
+    assert.equal((await call('list',first)).status,200);
+    assert.ok(!JSON.stringify(roster).includes(first));
+    const replacement = await issueCard(id);
+    assert.equal((await call('list',first)).status,401);
+    assert.equal((await call('list',replacement)).status,200);
+    assert.equal((await manage({action:'revoke',id})).status,200);
+    assert.equal((await call('list',replacement)).status,401);
+    const legacyReplacement = await issueCard('worker-1');
+    assert.equal((await call('list',other)).status,401);
+    assert.equal((await call('list',legacyReplacement)).status,200);
+    assert.equal((await manage({action:'revoke',id:'worker-1'})).status,200);
+    assert.equal((await call('list',other)).status,401);
+    delete env.SOLAPI_API_SECRET;
+    assert.equal((await (await manage()).json()).smsReady,false);
+    stored.assets.push(...[31,32,33].map(i=>({id:'AURORA-0'+i,category:'공기구',item:'공구 '+i,status:'상',tool:{state:'stored',eventId:'batch'}})));
+    const batchId=crypto.randomUUID();
+    const batch = async (kind, id, items) => {
+      const body=new FormData();
+      body.set('transaction',JSON.stringify({kind,id,items}));
+      body.set('photo',new Blob([Uint8Array.of(255,216,255,1,255,217)]),'photo.jpg');
+      return call('commit',card,{method:'POST',body});
+    };
+    const batchItems=[31,32,33].map(i=>({id:'AURORA-0'+i,stamp:'batch',counts:[],status:'상'}));
+    const batchResponse=await batch('out',batchId,batchItems);
+    assert.equal(batchResponse.status,200);
+    assert.deepEqual((await batchResponse.json()).sms,['발송 설정 필요','발송 설정 필요']);
+    assert.equal((await batch('out',batchId,batchItems)).status,200);
+    const loans=(await (await call('list',card)).json()).return;
+    assert.equal(loans.length,3);
+    const returns=loans.map(a=>({id:a.id,stamp:a.stamp,counts:[],status:'상'}));
+    assert.equal((await batch('return',crypto.randomUUID(),returns.slice(0,1))).status,200);
+    assert.equal((await (await call('list',card)).json()).return.length,2);
+    assert.equal((await batch('return',crypto.randomUUID(),returns.slice(1))).status,200);
+    assert.equal((await (await call('list',card)).json()).return.length,0);
+
   } finally { global.fetch=originalFetch; }
 });

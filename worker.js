@@ -136,16 +136,73 @@ const toolMissingParts = e => (e.kit || []).map(k => ({
   qty: k.qty - (e.returned?.kit?.find(p => p.id === k.id)?.qty || 0)
     - (e.recoveries || []).filter(r => !r.cancelled).reduce((n, r) => n + (r.kit.find(p => p.id === k.id)?.qty || 0), 0)
 })).filter(k => k.qty > 0);
+const rosterObject = '/o/' + encodeURIComponent('tool-private/workers.json');
+async function managedRoster(env) {
+  const metadata = await gcs(env, rosterObject);
+  if (metadata.status === 404) return { workers: [], generation: '0' };
+  const { generation } = await (await checked(metadata)).json();
+  const workers = await (await checked(await gcs(env, rosterObject + '?alt=media&generation=' + generation))).json();
+  return { workers, generation };
+}
+function legacyToolRoster(env) {
+  try { return JSON.parse(env.TOOL_CARDS_JSON || '{}') || {}; }
+  catch { fail(503, '기존 개인 NFC 카드 설정을 확인해 주세요'); }
+}
+async function hashToolCard(token) {
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(token)))]
+    .map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
 async function toolPerson(request, env, card) {
-  if (!env.TOOL_CARDS_JSON) fail(503, '개인 NFC 카드 등록 설정이 필요합니다');
-  let roster;
-  try { roster = JSON.parse(env.TOOL_CARDS_JSON); } catch { fail(503, '개인 NFC 카드 설정을 확인해 주세요'); }
-  const token = card || request.headers.get('Authorization')?.slice(7);
+  const token = card || request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
   if (!toolTokenPattern.test(token || '')) fail(401, '등록된 개인 카드를 대주세요');
-  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(token)))].map(n => n.toString(16).padStart(2, '0')).join('');
-  const person = roster[hash];
+  const hash = await hashToolCard(token);
+  const { workers } = await managedRoster(env);
+  const legacy = legacyToolRoster(env)[hash];
+  const managed = workers.find(worker => worker.cardHash === hash);
+  const person = managed
+    ? { ...managed, role: 'worker' }
+    : workers.some(worker => worker.id === legacy?.id && legacy?.role === 'worker') ? null : legacy;
   if (!person?.id || !person.name || !toolPhone(person.phone) || !['admin','worker'].includes(person.role)) fail(401, '등록된 개인 카드를 대주세요');
   return person;
+}
+async function manageToolWorkers(request, env) {
+  // 기존 Aurora 로그인은 공도구와 자산을 관리하는 운영 권한이다.
+  if (!await authed(request, env)) fail(401, 'Aurora에 다시 로그인해 주세요');
+  const { workers, generation } = await managedRoster(env);
+  const legacy = Object.entries(legacyToolRoster(env)).filter(([hash, worker]) =>
+    toolTokenPattern.test(hash) && worker?.role === 'worker' && worker.id && toolPhone(worker.phone));
+  const merged = new Map(legacy.map(([hash, worker]) => [
+    worker.id, { id: worker.id, name: worker.name, phone: worker.phone, cardHash: hash }
+  ]));
+  for (const worker of workers) merged.set(worker.id, worker);
+  const smsReady = Boolean(env.SOLAPI_API_KEY && env.SOLAPI_API_SECRET && toolPhone(env.SOLAPI_FROM) && toolPhone(env.TOOL_ADMIN_PHONE));
+  if (request.method === 'GET') {
+    return json({ workers: [...merged.values()].map(({id,name,phone,cardHash}) => ({id,name,phone,active:!!cardHash})), smsReady });
+  }
+  if (request.method !== 'POST') fail(405, '지원하지 않는 요청이에요');
+  const operation = await request.json();
+  const existing = merged.get(operation.id);
+  if (operation.id && !existing) fail(404, '작업자를 찾을 수 없습니다');
+  if (!['save','issue','revoke'].includes(operation.action)) fail(400, '작업을 확인해 주세요');
+  if (!existing && operation.action !== 'save') fail(400, '작업자를 먼저 등록해 주세요');
+  const worker = existing ? { ...existing } : { id: crypto.randomUUID(), cardHash: null };
+  let cardUrl;
+  if (operation.action === 'save') {
+    worker.name = typeof operation.name === 'string' ? operation.name.trim() : '';
+    worker.phone = typeof operation.phone === 'string' ? operation.phone.replace(/[\s-]/g,'') : '';
+    if (!worker.name || worker.name.length > 80 || !toolPhone(worker.phone)) fail(400, '작업자 이름과 휴대전화 번호를 확인해 주세요');
+    if ([...merged.values()].some(other => other.id !== worker.id && other.phone === worker.phone)) fail(409, '이 휴대전화 번호로 이미 등록된 작업자가 있습니다');
+  } else if (operation.action === 'issue') {
+    const token = [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2,'0')).join('');
+    worker.cardHash = await hashToolCard(token);
+    cardUrl = new URL('/tool-kiosk.html#card=' + token, request.url).href;
+  } else {
+    worker.cardHash = null;
+  }
+  const next = [...workers.filter(other => other.id !== worker.id), worker];
+  await checked(await gcs(env, '/o?uploadType=media&name=' + encodeURIComponent('tool-private/workers.json') + '&ifGenerationMatch=' + generation,
+    { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(next) }, true));
+  return json({ id:worker.id, cardUrl });
 }
 async function currentToolDoc(env) {
   const meta = await (await checked(await gcs(env, '/o/assets.json'))).json();
@@ -160,6 +217,7 @@ function kioskTools(doc, person, kind) {
   });
 }
 async function kioskRoute(request, env, ctx, path) {
+  if (path === '/api/tools/workers') return manageToolWorkers(request, env);
   if (path === '/api/tools/card' && request.method === 'POST') {
     const { card } = await request.json();
     if (!toolTokenPattern.test(card || '')) fail(401, '등록된 개인 카드를 대주세요');

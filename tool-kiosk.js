@@ -102,14 +102,21 @@ function workMenu() {
     kind=action; picks.clear(); transaction=null; photo=null; scanner();
   };
 }
-function addQR(raw) {
-  let id='';
+function toolIdFromQR(raw) {
+  let value = String(raw || '').trim();
   try {
-    const url=new URL(raw);
-    if(url.origin===location.origin) id=url.searchParams.get('id')||'';
-  } catch { if (/^[A-Z0-9][A-Z0-9_-]{1,30}$/i.test(raw)) id=raw; }
-  id=id.toUpperCase();
+    const url = new URL(value);
+    value = ['http:', 'https:'].includes(url.protocol) ? url.searchParams.get('id') || '' : '';
+  } catch {
+    // 구형 라벨에는 관리번호만 기록되어 있다.
+  }
+  return /^[A-Z0-9][A-Z0-9_-]{1,30}$/i.test(value) ? value.toUpperCase() : '';
+}
+function addQR(raw) {
+  const id = toolIdFromQR(raw);
+  if (!id) return notice('Aurora 공도구 QR을 찍어주세요.');
   if (picks.has(id)) return notice('이미 추가됨 · '+id);
+  if (picks.size >= 50) return notice('한 번에 50개까지 처리할 수 있습니다.');
   const entry=tools[kind].find(item=>item.id===id);
   if (!entry) return notice('처리할 수 없는 공도구입니다. '+id);
   picks.set(id,entry);

@@ -1361,6 +1361,7 @@ function renderAssets() {
     <div class="list-head"><span id="asset-count"></span>${fk ? `<span class="chip on" onclick="setFilter('all')">${fk} ✕</span>` : ''}</div>
   </div>
   ${UI.toolAdmin&&UI.cat==='공기구'?'<button class="btn" onclick="openToolSmsHistory()">공도구 문자 발송 기록</button>':''}
+  ${UI.cat==='공기구'?'<a class="btn" href="/tool-workers.html">작업자·NFC 카드 관리</a>':''}
   <div id="tool-filters">${UI.cat==='자재'?materialFiltersHTML():toolFiltersHTML()}</div>
   <div id="sel-bar"></div>
   <div id="asset-list"></div>`;
@@ -4202,7 +4203,7 @@ function showInstall() {
   box.innerHTML = h; box.classList.remove('hidden');
 }
 
-const BUILD = '2026-12-15a';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
+const BUILD = '2026-12-15b';   // index.html 바꿀 때마다 올림 → 휴대폰 앱이 새 버전 자동 반영
 async function checkUpdate() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'reload' })).text();
