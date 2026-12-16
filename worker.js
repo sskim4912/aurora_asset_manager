@@ -292,13 +292,16 @@ async function kioskRoute(request, env, ctx, path) {
     if(path.endsWith('/admin'))return json({ok:true});
     const {doc}=await currentToolDoc(env);
     const recent=Object.values(doc.toolTransactions||{}).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,15);
-    const transactions=await Promise.all(recent.map(async e=>({at:e.at,name:e.name,kind:e.kind,sms:await toolSmsStates(env,e.id)})));
+    const transactions=await Promise.all(recent.map(async e=>{
+      const logs=await toolSmsLogs(env,e.id);
+      return {at:e.at,name:e.name,kind:e.kind,message:logs.find(log=>log.message)?.message,sms:logs.map(log=>log.state)};
+    }));
     const dates=[toolDay(Date.now()),toolDay(Date.now()-86400000)];
     const reminders=await Promise.all(dates.map(async date=>{
       const r=await (await checked(await gcs(env,'/o?maxResults=40&prefix='+encodeURIComponent('tool-sms/'+date+'-')))).json();
       return Promise.all((r.items||[]).map(async item=>{
         const detail=await (await checked(await gcs(env,'/o/'+encodeURIComponent(item.name)+'?alt=media'))).json();
-        return {at:detail.at,recipient:item.name.endsWith('-worker.json')?'작업자':'관리자',state:detail.state};
+        return {at:detail.at,recipient:item.name.endsWith('-worker.json')?'작업자':'관리자',state:detail.state,message:detail.message};
       }));
     }));
     return json({transactions,reminders:reminders.flat()});
@@ -382,15 +385,18 @@ async function kioskRoute(request, env, ctx, path) {
   return json({partial,sms:[smsReady?'발송 요청':'발송 설정 필요',smsReady&&toolPhone(env.TOOL_ADMIN_PHONE)?'발송 요청':'발송 설정 필요']});
 }
 async function toolSmsStates(env,id) {
+  return (await toolSmsLogs(env,id)).map(log=>log.state);
+}
+async function toolSmsLogs(env,id) {
   return Promise.all(['worker','admin'].map(async role=>{
     const r=await gcs(env,'/o/'+encodeURIComponent('tool-sms/'+id+'-'+role+'.json')+'?alt=media');
-    return r.ok ? (await r.json()).state : '발송 대기';
+    return r.ok ? await r.json() : {state:'발송 대기'};
   }));
 }
 async function sendToolSms(env,key,to,message,previousGeneration='0') {
   if (!env.SOLAPI_API_KEY || !env.SOLAPI_API_SECRET || !toolPhone(env.SOLAPI_FROM) || !toolPhone(to)) return;
   const name=encodeURIComponent('tool-sms/'+key+'.json');
-  const write=(state,generation)=>gcs(env,'/o?uploadType=media&name='+name+'&ifGenerationMatch='+generation,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state,at:new Date().toISOString()})},true);
+  const write=(state,generation)=>gcs(env,'/o?uploadType=media&name='+name+'&ifGenerationMatch='+generation,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state,message,at:new Date().toISOString()})},true);
   const claim=await write('발송 중',previousGeneration);
   if (claim.status===412) return;
   const {generation}=await (await checked(claim)).json();
@@ -400,15 +406,20 @@ async function sendToolSms(env,key,to,message,previousGeneration='0') {
   let state='발송 결과 확인 필요';
   try {
     const result=await fetch('https://api.solapi.com/messages/v4/send',{method:'POST',headers:{Authorization:'HMAC-SHA256 apiKey='+env.SOLAPI_API_KEY+', date='+date+', salt='+salt+', signature='+signature,'Content-Type':'application/json'},body:JSON.stringify({message:{to,from:env.SOLAPI_FROM,text:message}}),signal:AbortSignal.timeout(8000)});
-    state=result.ok?'발송 접수':'발송 실패';
+    const receipt=await result.json().catch(()=>null);
+    if(!result.ok || (receipt?.statusCode && String(receipt.statusCode)!=='2000')) state='발송 실패';
+    else if(String(receipt?.statusCode)==='2000' || receipt?.messageId) state='발송 접수';
   } catch {
     // A timeout can occur after the provider has accepted the message.
   } finally { await checked(await write(state,generation)); }
 }
-async function sendToolTransaction(env,t) {
+function toolTransactionMessage(t) {
   const time=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'short',timeStyle:'short'}).format(new Date(t.at));
   const what=t.kind==='out'?'반출 완료':t.partial?'부분 반납 접수':'반납 완료';
-  const text='[Aurora] '+t.name+' '+what+' '+time+' · '+t.records.join(', ').slice(0,230)+' · '+t.records.length+'개'+(t.kind==='out'?' · 반납 예정 16:00':'');
+  return '[Aurora 공구] '+t.name+'님 · '+what+'\n처리 시각 '+time+'\n공구 '+t.records.join(', ').slice(0,230)+' ('+t.records.length+'개)'+(t.kind==='out'?'\n반납 예정 당일 16:00':t.partial?'\n누락 부속품은 공구실에 추가 반납해 주세요.':'');
+}
+async function sendToolTransaction(env,t) {
+  const text=toolTransactionMessage(t);
   await Promise.allSettled([sendToolSms(env,t.id+'-worker',t.phone,text),sendToolSms(env,t.id+'-admin',env.TOOL_ADMIN_PHONE,text)]);
 }
 async function scheduledTools(env,at) {

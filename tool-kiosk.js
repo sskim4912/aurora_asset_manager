@@ -19,7 +19,7 @@ function stopCamera() {
 function notice(message) { statusLine.textContent = message; }
 async function api(path, options = {}) {
   const headers = new Headers(options.headers);
-  if (card) headers.set('Authorization','Bearer '+card);
+  if (card && !headers.has('Authorization')) headers.set('Authorization','Bearer '+card);
   const response = await fetch('/api/tools/'+path,{...options,headers,cache:'no-store'});
   const data = await response.json().catch(()=>({}));
   if (!response.ok) throw Error(data.error || '서버 연결을 확인해 주세요');
@@ -61,9 +61,11 @@ async function authenticateCard(token) {
 function home() {
   waitingForCard = true;
   reader?.abort(); stopCamera(); card=person=tools=kind=photo=transaction=null; picks.clear(); notice('');
-  content.innerHTML = '<h1>개인 NFC 카드를 대주세요</h1>' +
+  content.innerHTML = '<h2>개인 NFC 카드를 대주세요</h2>'+
+    '<div class="tool-stage tool-stage-tag"><span class="tool-tag-symbol" aria-hidden="true">NFC</span><strong id="tag-state" role="status">'+(window.NDEFReader?'읽기 시작을 눌러 주세요':'휴대폰 상단에 카드를 대주세요')+'</strong></div>' +
     (window.NDEFReader ? '<button id="read">NFC 읽기 시작</button>' : '') +
-    '<p>아이폰에서는 화면을 깨운 뒤, 휴대폰 상단을 개인 카드에 대고 Aurora 알림을 누르세요. Aurora 주소가 기록된 개인 카드가 필요합니다.</p>';
+    (window.NDEFReader ? '<p>읽기가 시작되면 등록된 개인 카드를 휴대폰 뒷면에 대주세요.</p>'
+      : '<p>아이폰에서는 화면을 켜고 등록된 카드를 휴대폰 상단에 댄 뒤 Aurora 알림을 누르세요. NFC를 읽을 수 없는 PC에서는 개인 카드 주소를 사용할 수 있습니다.</p>');
   content.innerHTML += '<details><summary>카드 주소로 들어가기</summary>' +
     '<form id="card-address-form"><label>발급받은 개인 카드 주소<input id="card-address" type="password" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>' +
     '<button>작업자 확인</button></form></details>';
@@ -87,8 +89,11 @@ function home() {
     const controller = reader;
     const nfc = new NDEFReader();
     read.disabled = true;
+    document.getElementById('tag-state').textContent='NFC 연결 중…';
     try {
       await nfc.scan({signal:controller.signal});
+      if (controller.signal.aborted) return;
+      document.getElementById('tag-state').textContent='인식 대기 · 휴대폰 뒷면에 카드를 대주세요';
       say('개인 카드를 대주세요');
       notice('카드를 가까이 대주세요.');
       nfc.onreadingerror=()=>notice('카드를 읽지 못했습니다. 다시 대주세요.');
@@ -164,12 +169,21 @@ function canvasFrame(video) {
 }
 async function scanner() {
   notice('');
-  content.innerHTML='<h2>'+ (kind==='out'?'반출':'반납')+'할 공도구 QR을 찍으세요</h2>'+
-    (kind==='return'?'<details open><summary>내 미반납 '+(tools.return.length+tools.missing.length)+'건</summary><ul>'+tools.return.map(t=>'<li>'+esc(t.id+' · '+t.name)+'</li>').join('')+tools.missing.map(p=>'<li>'+esc(p.id+' · '+p.name+' '+p.qty+'개 · 관리자에게 추가 반납')+'</li>').join('')+'</ul></details>':'')+
-    '<video playsinline muted></video><p>스캔 <b id="count">'+picks.size+'</b>개</p><ul id="picked">'+[...picks.values()].map(a=>'<li>'+esc(a.id+' · '+a.name)+'</li>').join('')+'</ul><footer><button id="check" '+(!picks.size?'disabled':'')+'>구성품 확인</button><button class="secondary" id="back">업무 선택</button></footer>';
+  const action=kind==='out'?'반출':'반납';
+  content.innerHTML='<h2>'+action+'할 공구 QR을 찍으세요</h2>'+
+    '<div class="tool-scan-stage"><header><span>'+esc(person.name)+'님 · '+action+' QR 스캔</span><strong>스캔 <b id="count">'+picks.size+'</b>개</strong></header>'+
+    '<div class="tool-viewfinder"><video playsinline muted></video><div class="tool-scan-frame" aria-hidden="true"></div>'+
+    '<p id="scanner-state" role="status">카메라 연결 중 · 권한을 허용해 주세요</p></div></div>'+
+    '<button class="secondary" id="retry-scan" hidden>카메라 다시 연결</button>'+
+    (kind==='return'?'<details><summary>내 미반납 '+(tools.return.length+tools.missing.length)+'건</summary><ul>'+tools.return.map(t=>'<li>'+esc(t.id+' · '+t.name)+'</li>').join('')+tools.missing.map(p=>'<li>'+esc(p.id+' · '+p.name+' '+p.qty+'개 · 관리자에게 추가 반납')+'</li>').join('')+'</ul></details>':'')+
+    '<ul id="picked">'+[...picks.values()].map(a=>'<li>'+esc(a.id+' · '+a.name)+'</li>').join('')+'</ul><footer><button id="check" '+(!picks.size?'disabled':'')+'>구성품 확인</button><button class="secondary" id="back">업무 선택</button></footer>';
+  const scannerState=document.getElementById('scanner-state');
+  const retry=document.getElementById('retry-scan');
+  retry.onclick=scanner;
   document.getElementById('check').onclick=check;
   document.getElementById('back').onclick=()=>{stopCamera();workMenu();};
   say('공도구 QR을 찍어주세요');
+  const attempt=cameraRun+1;
   try {
     const video=await camera('environment');
     if(!video)return;
@@ -179,6 +193,8 @@ async function scanner() {
       const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
       script.onload=resolve;script.onerror=()=>reject(Error('QR 인식 모듈에 연결하지 못했습니다'));document.head.appendChild(script);
     });
+    if(run!==cameraRun)return;
+    scannerState.textContent='인식 대기 · 공구 QR을 사각형 안에 맞춰주세요';
     let recent='';
     const loop=async()=>{
       if(run!==cameraRun)return;
@@ -193,7 +209,13 @@ async function scanner() {
       setTimeout(loop,200);
     };
     loop();
-  } catch(error) { notice(error.message); }
+  } catch(error) {
+    if(attempt!==cameraRun)return;
+    stopCamera();
+    scannerState.textContent='카메라 또는 QR 인식에 연결하지 못했습니다';
+    retry.hidden=false;
+    notice(error.message);
+  }
 }
 function check() {
   stopCamera();notice('');
@@ -226,18 +248,20 @@ function check() {
 }
 async function capture() {
   notice('');
-  content.innerHTML='<h2>작업자와 공도구가 함께 나오도록 촬영해 주세요</h2><video playsinline muted></video><footer><button id="take" disabled>촬영 시작</button><button class="secondary" id="back">확인으로</button></footer>';
+  content.innerHTML='<h2>작업자와 공도구가 함께 나오도록 촬영해 주세요</h2><div class="tool-viewfinder"><video playsinline muted></video><div class="tool-scan-frame portrait" aria-hidden="true"></div><p id="photo-state" role="status">전면 카메라 연결 중</p></div><footer><button id="take" disabled>촬영 시작</button><button class="secondary" id="back">확인으로</button></footer>';
   document.getElementById('back').onclick=check;
   try{
     const video=await camera('user');
     if(!video)return;
     const run=cameraRun;
     const take=document.getElementById('take');
+    const photoState=document.getElementById('photo-state');
+    photoState.textContent='촬영 준비 · 작업자와 공구를 화면 안에 맞춰주세요';
     take.disabled=false;
     take.onclick=async()=>{
       take.disabled=true;
       say('한 걸음 물러나 주세요. 하나, 둘, 셋.');
-      for(let n=3;n>0;n--){notice(n+'초');await new Promise(resolve=>setTimeout(resolve,1000));if(run!==cameraRun)return;}
+      for(let n=3;n>0;n--){photoState.textContent=n+'초 뒤 촬영합니다';await new Promise(resolve=>setTimeout(resolve,1000));if(run!==cameraRun)return;}
       if(!video.videoWidth){take.disabled=false;return notice('카메라 화면이 준비되면 다시 촬영해 주세요.');}
       photo=await new Promise(resolve=>canvasFrame(video).toBlob(resolve,'image/jpeg',0.85));
       if(run!==cameraRun)return;
@@ -245,7 +269,12 @@ async function capture() {
       if(!photo)return capture();
       confirmPhoto();
     };
-  }catch(error){notice(error.message);}
+  }catch(error){
+    const state=document.getElementById('photo-state');
+    if(!state)return;
+    state.textContent='전면 카메라 연결 실패 · 권한을 확인해 주세요';
+    notice(error.message);
+  }
 }
 function confirmPhoto(){
   notice('');
@@ -258,17 +287,35 @@ function confirmPhoto(){
   retake.onclick=()=>{transaction.id=crypto.randomUUID();capture();};
   submit.onclick=async()=>{
     submit.disabled=retake.disabled=true;
+    notice('사진과 거래 기록을 저장하는 중…');
     const form=new FormData();
     form.set('transaction',JSON.stringify(transaction));form.set('photo',photo,'evidence.jpg');
     try{
       const result=await api('commit',{method:'POST',body:form});
       const title=kind==='out'?'반출 완료':result.partial?'부분 반납 접수':'반납 완료';
-      content.innerHTML='<h2>'+title+'</h2><p>문자 · 작업자 '+esc(result.sms[0])+' / 관리자 '+esc(result.sms[1])+'</p><button id="exit">처음으로</button>';
+      content.innerHTML='<h2>'+title+'</h2><p id="sms-result" role="status"></p><button id="exit">처음으로</button>';
+      const smsResult=document.getElementById('sms-result');
+      void observeSms(smsResult,transaction.id,card,result.sms);
       document.getElementById('exit').onclick=home;
       notice(''); say(title);
       card=person=tools=kind=photo=transaction=null;picks.clear();
     }catch(error){submit.disabled=false;notice(error.message+' · 같은 거래를 다시 시도할 수 있습니다.');}
   };
+}
+async function observeSms(target,id,token,states) {
+  const pending = value => ['발송 요청','발송 대기','발송 중'].includes(value);
+  const show = () => { target.textContent='문자 · 작업자 '+states[0]+' / 관리자 '+states[1]; };
+  show();
+  for (let attempt=0;attempt<5 && states.some(pending);attempt++) {
+    await new Promise(resolve=>setTimeout(resolve,1800));
+    if(!target.isConnected)return;
+    try {
+      const latest=await api('sms?id='+encodeURIComponent(id),{headers:{Authorization:'Bearer '+token}});
+      if(!target.isConnected)return;
+      states=states.map((state,i)=>pending(state)&&latest.sms?.[i]?latest.sms[i]:state);
+      show();
+    } catch { return; }
+  }
 }
 addEventListener('pagehide',()=>{reader?.abort();stopCamera();});
 function readCardLink() {

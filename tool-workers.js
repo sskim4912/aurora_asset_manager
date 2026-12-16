@@ -163,6 +163,7 @@ async function save(operation) {
       byId('preview-worker').textContent = worker.name;
       byId('issue-state').textContent = worker.active ? '새 카드 확인 대기 · 기존 카드 사용 중' : '미발급 · 카드 확인 대기';
       cardStatus.textContent = '';
+      byId('nfc-stage-text').textContent = '빈 NFC 카드 준비';
       byId('read-url').value = '';
       byId('card-url').value = result.cardUrl;
       issued.hidden = false;
@@ -336,10 +337,13 @@ async function useNfc(mode) {
   try {
     const reader = new NDEFReader();
     if (mode === 'write') {
+      byId('nfc-stage-text').textContent = '쓰기 대기 · 빈 카드를 대주세요';
       cardStatus.textContent = '쓰기 준비 완료. 빈 NFC 카드를 휴대폰에 대주세요.';
       await reader.write({records:[{recordType:'url', data:byId('card-url').value}]}, {overwrite:false, signal});
+      byId('nfc-stage-text').textContent = '쓰기 완료 · 카드를 떼어 주세요';
       cardStatus.textContent = '기록했습니다. 카드를 떼었다가 다시 읽어 주세요.';
     } else {
+      byId('nfc-stage-text').textContent = '확인 대기 · 같은 카드를 대주세요';
       cardStatus.textContent = '읽기 준비 완료. 방금 기록한 카드를 대주세요.';
       const value = await new Promise((resolve, reject) => {
         signal.addEventListener('abort', () => reject(signal.reason), {once:true});
@@ -354,6 +358,7 @@ async function useNfc(mode) {
     }
   } catch (error) {
     if (!issuingId) return;
+    byId('nfc-stage-text').textContent = '카드 확인 필요 · 다시 시도해 주세요';
     cardStatus.textContent = error.name === 'NotAllowedError'
       ? 'Chrome의 NFC 권한과 기기의 NFC 설정을 확인해 주세요.'
       : signal.aborted ? '카드 인식 시간이 지났습니다. 다시 시도해 주세요.'

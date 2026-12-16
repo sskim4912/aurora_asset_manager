@@ -17,7 +17,8 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
     ])))
   };
   Object.assign(env,{SOLAPI_API_KEY:'fixture',SOLAPI_API_SECRET:'fixture',SOLAPI_FROM:'01000000000',TOOL_ADMIN_PHONE:'01000001235'});
-  let generation = 1, smsCount = 0;
+  let generation = 1, smsCount = 0, providerCode = '2000';
+  const submittedTexts=[];
   const pending=[];
   let stored = {version:12,assets:[{id:'AURORA-028',category:'공기구',item:'드릴',status:'상',location:'공구실',
     tool:{state:'stored',eventId:'initial'},toolKit:[{id:'bit',name:'드릴 비트',qty:3}]}]};
@@ -27,7 +28,7 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
   global.fetch = async (input, opts={}) => {
     const u = new URL(input), name = u.searchParams.get('name');
     if (u.hostname==='oauth2.googleapis.com') return Response.json({access_token:'fixture',expires_in:3600});
-    if(u.hostname==='api.solapi.com'){smsCount++;return Response.json({statusCode:'2000'});}
+    if(u.hostname==='api.solapi.com'){smsCount++;submittedTexts.push(JSON.parse(opts.body).message.text);return Response.json({statusCode:providerCode});}
     assert.equal(u.hostname,'storage.googleapis.com');
     if(name==='tool-private/workers.json'){
       if(u.searchParams.get('ifGenerationMatch')!==String(rosterGeneration))return new Response('',{status:412});
@@ -73,6 +74,7 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
     assert.equal((await commit(card,'out',issue,'initial',[3])).status,200);
     await Promise.all(pending);
     assert.equal(smsCount,2);
+    assert.match(submittedTexts[0],/반출 완료[\s\S]*공구 드릴[\s\S]*당일 16:00/);
     assert.equal([...files.keys()].filter(name=>name.startsWith('photos/')).length,1);
     assert.equal(stored.assets[0].toolHistory.length,1);
     const mine=await (await call('list',card)).json();
@@ -85,6 +87,7 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
     assert.equal((await commit(card,'return',ret,stamp,[2],true)).status,200);
     await Promise.all(pending);
     assert.equal(smsCount,4);
+    assert.match(submittedTexts[2],/부분 반납 접수[\s\S]*누락 부속품/);
     const after=await (await call('list',card)).json();
     assert.deepEqual(after.out,[]);
     assert.deepEqual(after.missing,[{id:'AURORA-028',name:'드릴 비트',qty:1}]);
@@ -186,11 +189,14 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
     assert.equal((await reminder({id:group.id})).status,503);
     env.SOLAPI_API_SECRET=smsSecret;
     const beforeReminder=smsCount;
+    providerCode='2059';
     const requests=await Promise.all([reminder({id:group.id}),reminder({id:group.id})]);
     assert.deepEqual(requests.map(r=>r.status),[200,200]);
     assert.equal(smsCount,beforeReminder+1);
     const retried=await reminder({id:group.id});
-    assert.equal((await retried.json()).last.state,'발송 접수');
+    const {last} = await retried.json();
+    assert.equal(last.state,'발송 실패');
+    assert.match(last.message,/미반납[\s\S]*AURORA-032/);
     assert.equal(smsCount,beforeReminder+1);
     delete env.SOLAPI_API_SECRET;
 
