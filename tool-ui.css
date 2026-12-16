@@ -1,7 +1,7 @@
 :root{
   --tool-ink:#172235;--tool-muted:#546176;--tool-blue:#2456c7;--tool-bg:#f3f5f9;--tool-line:#dce3ee;
-  --tool-nav-size:16px;--tool-page-title-size:12px;--tool-section-size:12px;
-  --tool-list-title-size:12px;--tool-label-size:12px;--tool-heading-weight:700;
+  --tool-nav-size:16px;--tool-page-title-size:var(--tool-label-size);--tool-section-size:var(--tool-label-size);
+  --tool-list-title-size:var(--tool-label-size);--tool-label-size:calc(var(--tool-nav-size) - 2px);--tool-heading-weight:700;
 }
 .tool-page{margin:0;background:var(--tool-bg);color:var(--tool-ink);font:15px/1.5 system-ui,sans-serif}
 .tool-page *{box-sizing:border-box}
@@ -235,7 +235,8 @@
 .tool-shell .tool-kiosk #out,.tool-shell .tool-kiosk #return{font-weight:var(--tool-heading-weight)}
 @media(max-width:920px){
   .tool-shell>.tool-nav,#app.tool-only .tool-nav{padding:8px 10px;gap:3px 5px}
-  .tool-nav a,.tool-nav button{font-size:14px;min-height:38px;padding:8px 10px}
+  :root{--tool-nav-size:14px}
+  .tool-nav a,.tool-nav button{min-height:38px;padding:8px 10px}
   .tool-nav .tool-brand{margin:0 4px 0 0}
 }
 @media(max-width:650px){

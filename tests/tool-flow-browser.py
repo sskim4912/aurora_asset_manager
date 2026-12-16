@@ -74,7 +74,7 @@ with sync_playwright() as pw:
         const style = getComputedStyle(document.querySelector(selector));
         return [style.fontSize, style.fontFamily];
     })""")
-    assert [size for size, _ in typography] == ["16px", "12px", "12px", "12px"], typography
+    assert [size for size, _ in typography] == ["16px", "14px", "14px", "14px"], typography
     assert all("Malgun Gothic" in family for _, family in typography), typography
     expect(page.locator("#asset-count")).to_have_text("2건")
     expect(page.locator(".hdr")).to_be_hidden()
