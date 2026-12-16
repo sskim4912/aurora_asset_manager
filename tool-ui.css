@@ -305,7 +305,7 @@ body:has(#app.tool-only) :is(#drawer,#modal,#scanner) *{
 .tool-sort-button[data-direction=asc]::after{content:"▲"}
 .tool-sort-button[data-direction=desc]::after{content:"▼"}
 .tool-dashboard .tool-mobile-sort{display:none}
-.tool-shell input::placeholder{color:#707e92;opacity:1}
+.tool-shell input::placeholder{color:#707e92;opacity:.5}
 @media(max-width:1120px){
   .tool-dashboard .tool-mobile-sort{display:flex;margin-bottom:8px}
 }
