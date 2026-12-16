@@ -6,7 +6,7 @@
 (function () { var NEW = 'https://aurora-asset-manager.sskim4912.workers.dev/'; if (NEW && location.hostname === 'sskim4912.github.io') location.replace(NEW + location.search + location.hash); })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#312e81">
-<link rel="stylesheet" href="/tool-ui.css?v=9">
+<link rel="stylesheet" href="/tool-ui.css?v=10">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -15,6 +15,7 @@
 <meta name="apple-mobile-web-app-title" content="비품관리">
 <title>Aurora Asset Manager · 충남 현장</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<script src="/tool-list-sort.js?v=1"></script>
 <script src="./material-core.js?v=2026-11-26a"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -1446,6 +1447,11 @@ function showToolInventory(filter) {
   }
   setToolFilter(filter);
 }
+const toolSmsSort = {key:'sortAt',direction:-1};
+const toolReminderSort = {key:'',direction:1};
+function toolSortButton(key,label) {
+  return `<button type="button" class="tool-sort-button" data-sort-key="${key}">${label}</button>`;
+}
 async function openToolSmsHistory() {
   if (!$('tool-sms-view')) {
     location.assign('/?toolAdmin=1&tools=sms');
@@ -1467,19 +1473,24 @@ async function openToolSmsHistory() {
       kind:r.kind==='out'?'반출':r.partial?'부분 반납':'반납',
       recipient:index===0?'작업자':'관리자',state,message:r.message
     }))).concat(reminders).sort((a,b)=>(b.sortAt||b.at||'').localeCompare(a.sortAt||a.at||''));
-    const headings=['발송 일시','작업자','수신 대상','대상 공구','발송 구분','결과','내용'];
+    const columns=[['sortAt','발송 일시'],['name','작업자'],['recipient','수신 대상'],['items','대상 공구'],['kind','발송 구분'],['state','결과'],['','내용']];
+    const headings=columns.map(([,label])=>label);
     panel.innerHTML=`<header class="tool-heading"><h1>문자 발송 기록</h1><span class="tool-badge ${smsReady?'ready':''}">${smsReady?'문자 발송 설정 등록됨':'문자 발송 설정 확인 필요'}</span></header>
       <details class="tool-disclosure tool-panel" ${lsGet('aam_sms_policy_open')?'open':''} ontoggle="lsSet('aam_sms_policy_open',this.open)"><summary>미반납 자동 독촉 <span class="tool-disclosure-state"></span></summary><p>당일 16:00 · 다음 날 09:00 자동 알림</p><p class="tool-note">같은 작업자에게 5분 이내 수동 요청이 반복되면 한 번만 처리합니다.</p></details>
       <details class="tool-disclosure tool-panel" ${lsGet('aam_sms_reminders_closed')?'':'open'} ontoggle="lsSet('aam_sms_reminders_closed',!this.open)"><summary>작업자별 미반납 공구 <span class="tool-disclosure-state"></span></summary><div data-tool-reminders class="tool-list-scroll tool-reminder-scroll" role="region" aria-label="작업자별 미반납 공구" tabindex="0"></div></details>
       <section class="tool-panel tool-list-panel"><h2 id="tool-sms-list-title">최근 자동·수동 문자 기록 <span class="tool-badge">${logs.length}건</span></h2>
       <p class="tool-note">발송 접수는 솔라피 접수 결과입니다. 휴대전화 수신 여부는 이 표에 표시되지 않습니다.</p>
-      <div class="tool-list-scroll" role="region" aria-labelledby="tool-sms-list-title" tabindex="0"><table class="tool-table tool-sms-table"><thead><tr>${headings.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead>
+      <div class="tool-list-scroll" role="region" aria-labelledby="tool-sms-list-title" tabindex="0"><table class="tool-table tool-sms-table"><thead class="tool-sort-head"><tr>${columns.map(([key,label])=>`<th scope="col">${key?toolSortButton(key,label):label}</th>`).join('')}</tr></thead>
       <tbody>${logs.map(r=>{
         const cells=[esc(r.at?fmtAt(r.at):'—'),esc(r.name||'—'),esc(r.recipient||'—'),esc(r.items?.join(', ')||'—'),esc(r.kind||'—'),
           `<span class="tool-badge ${r.state==='발송 접수'?'ready':r.state==='발송 실패'?'alert':''}">${esc(r.state||'—')}</span>`,
           r.message?`<details><summary>보기</summary><p class="tool-message-text">${esc(r.message)}</p></details>`:'—'];
-        return `<tr>${cells.map((cell,i)=>`<td data-label="${headings[i]}">${cell}</td>`).join('')}</tr>`;
+        return `<tr data-sort-values="${esc(JSON.stringify(Object.fromEntries(columns.filter(([key])=>key).map(([key])=>[key,key==='sortAt'?r.sortAt||r.at:r[key]]))))}">${cells.map((cell,i)=>`<td data-label="${headings[i]}">${cell}</td>`).join('')}</tr>`;
       }).join('')||'<tr><td colspan="7">발송 기록이 없습니다.</td></tr>'}</tbody></table></div></section>`;
+    const table=panel.querySelector('.tool-sms-table');
+    const sortLogs=()=>ToolListSort.sortRows(table.tBodies[0],toolSmsSort);
+    ToolListSort.bind(table.tHead,toolSmsSort,sortLogs);
+    sortLogs();
     void loadToolReminders(panel.querySelector('[data-tool-reminders]'));
   } catch(e) {
     if(panel.isConnected && !panel.hidden) panel.innerHTML=`<header class="tool-heading"><h1>문자 발송 기록</h1></header><p role="alert">${esc(e.message)}</p><button class="btn" onclick="openToolSmsHistory()">다시 불러오기</button>`;
@@ -1575,6 +1586,12 @@ const SORT_VAL = {
   status: a => a.out ? 9 : STATUSES.indexOf(a.status), sched: a => { const s = schedOf(a); return s ? s.d : 99999; }, updated: a => a.updatedAt || ''
 };
 function setSort(k) { UI.sort = UI.sort.k === k ? { k, d: -UI.sort.d } : { k, d: k === 'updated' ? -1 : 1 }; lsSet('aam_sort', UI.sort); updateAssetList(); }
+function setToolAssetSort(key, button) {
+  const narrow=button.closest('.tool-mobile-sort')!==null;
+  setSort(key);
+  const prefix=narrow?'.tool-mobile-sort ':'.tbl ';
+  $('asset-list')?.querySelector(prefix+'[data-asset-sort="'+key+'"]')?.focus({preventScroll:true});
+}
 function sortList(list) {
   if(UI.cat==='공기구' && UI.toolFilter==='overdue') return list.slice().sort((a,b)=>toolDays(a)-toolDays(b)||a.id.localeCompare(b.id));
   const f = SORT_VAL[UI.sort.k] || SORT_VAL.id, d = UI.sort.d;
@@ -1597,7 +1614,11 @@ function updateAssetList() {
   const reasonsHTML = a => todoReasons?`<div class="todo-reasons">${(todoReasons.get(a.id)||[]).map(t=>`<span class="due ${t.level}">${esc(t.text)}</span>`).join('')}</div>`:'';
   const LV = UI.filter === 'lease' || UI.filter === 'leaseOut';   // 임대/임차 보기: 표 칸이 임대용으로
   const sch = a => { const s = schedOf(a); return s ? `<span class="due ${s.lvl}">${s.t}</span>` : '<span class="muted">—</span>'; };
-  const th = (k, l, w) => `<th ${w ? `style="width:${w}px"` : ''} class="sortable ${UI.sort.k === k ? 'on' : ''}" onclick="setSort('${k}')">${l}<span class="arrow">${UI.sort.k === k ? (UI.sort.d > 0 ? '▲' : '▼') : '↕'}</span></th>`;
+  const th = (k, l, w) => TV
+    ? `<th scope="col" ${w?`style="width:${w}px"`:''} ${UI.sort.k===k?`aria-sort="${UI.sort.d>0?'ascending':'descending'}"`:''}>
+       <button type="button" class="tool-sort-button" data-direction="${UI.sort.k===k?(UI.sort.d>0?'asc':'desc'):''}" data-asset-sort="${k}" onclick="setToolAssetSort('${k}',this)">${l}</button></th>`
+    : `<th ${w ? `style="width:${w}px"` : ''} class="sortable ${UI.sort.k === k ? 'on' : ''}" onclick="setSort('${k}')">${l}<span class="arrow">${UI.sort.k === k ? (UI.sort.d > 0 ? '▲' : '▼') : '↕'}</span></th>`;
+
   const allOn = list.length > 0 && list.every(a => UI.sel.has(a.id));
   const grp = UI.filter === 'unaudited' || UI.filter === 'nocoord' ? missingByLoc(list) : []; LOC_GRP = grp.map(g => g[0]);
   box.innerHTML = (grp.length > 1 || UI.loc !== '전체' && grp.length ? `<div class="loc-groups"><span class="muted">위치별:</span>${grp.map(([l, n], i) => `<button class="chip ${UI.loc === l ? 'on' : ''}" onclick="toggleLocGrp(${i})">${esc(l)} <b>${n}</b></button>`).join('')}</div>` : '') + `
@@ -1614,6 +1635,7 @@ function updateAssetList() {
       <td class="mono">${a.id}</td><td onclick="event.stopPropagation()">${photoCell(a)}</td><td onclick="event.stopPropagation()">${nfcButton(a)}</td><td class="nm">${esc(a.item)}${isLease(a) ? ' <span class="tag-lease">임대</span>' : ''}<div class="ri-sub" style="font-weight:400">${esc(shortModel(a.model))}</div>${toolSummary(a)}${reasonsHTML(a)}</td>${TV?'':`<td>${esc(categoryLabel(a.category))}</td>`}<td>${esc(a.location||'위치 미등록')}${hasCoord(a) ? '' : ' <span class="no-coord" title="좌표 없음">●</span>'}</td>
       <td class="qty">${isMaterial(a)?matAvailable(a):a.qty+' '+a.unit}</td><td>${stBadge(a)}</td><td>${sch(a)}</td>${TV?'':`<td class="muted" style="font-size:12.5px">${relTime(a.updatedAt)}</td>`}</tr>`).join('')}</tbody>`}
   </table></div>
+  ${TV?`<div class="tool-actions tool-mobile-sort" aria-label="공구 목록 정렬">${SORTS.filter(([key])=>['id','name','location','status'].includes(key)).map(([key,label])=>`<button type="button" class="tool-sort-button" data-direction="${UI.sort.k===key?(UI.sort.d>0?'asc':'desc'):''}" data-asset-sort="${key}" onclick="setToolAssetSort('${key}',this)">${label}</button>`).join('')}</div>`:''}
   <div class="mlist">${list.map(a => { const s = schedOf(a); return `
     <div class="mcard has-thumb ${toolDays(a)<0?'tool-overdue':''}" onclick="openAsset('${a.id}')">
       <div class="mc-top"><span class="mono sub" style="margin:0">${a.id} · ${esc(categoryLabel(a.category))}</span>${stBadge(a)}</div>
@@ -1671,14 +1693,19 @@ async function loadToolReminders(panel=$('tool-reminders')) {
   panel.textContent='미반납자 확인 중…';
   try {
     const {groups}=await (await apiRequest('/api/tools/manual-reminder')).json();
-    panel.innerHTML=groups.length?groups.map(group=>`
-      <div class="tool-reminder-row"><strong>${esc(group.name||'작업자 미기록')}</strong>${group.phone?` <span class="tool-note">${esc(group.phone.replace(/^(\d{3})(\d{3,4})(\d{4})$/,'$1-$2-$3'))}</span>`:''}
+    panel.innerHTML=groups.length?`<div class="tool-actions tool-sort-bar">${toolSortButton('name','작업자')}${toolSortButton('items','미반납 공구')}${toolSortButton('at','마지막 발송 시각')}${toolSortButton('state','발송 결과')}</div><div class="tool-reminder-items">`+groups.map(group=>`
+      <div class="tool-reminder-row" data-sort-values="${esc(JSON.stringify({name:group.name,items:group.items,at:group.last?.at,state:group.last?.state}))}"><strong>${esc(group.name||'작업자 미기록')}</strong>${group.phone?` <span class="tool-note">${esc(group.phone.replace(/^(\d{3})(\d{3,4})(\d{4})$/,'$1-$2-$3'))}</span>`:''}
       <ul>${group.loans?.map(loan=>`<li>${esc(loan.id+' · '+loan.name)}${loan.at?` <small>${esc(fmtAt(loan.at))}</small>`:''} <span class="tool-badge ${loan.missing||(loan.due&&loan.due<ymd(new Date()))?'alert':''}">${loan.missing?'구성품 미반납':loan.due&&loan.due<ymd(new Date())?'기한 초과':'반출 중'}</span></li>`).join('')||group.items.map(item=>`<li>${esc(item)}</li>`).join('')}</ul>
       <div class="tool-actions">
       <span role="status">${esc(toolReminderLabel(group.last))}</span>
       <button class="btn" data-reminder="${esc(group.id)}" ${group.enabled?'':'disabled'}>문자 보내기</button>
       <details ${group.last?.message?'':'hidden'}><summary>최근 발송 문구</summary><p class="tool-message-text">${esc(group.last?.message||'')}</p></details>
-      ${group.enabled?'':'<small>연락처 또는 문자 설정 확인 필요</small>'}</div></div>`).join(''):'미반납 내역이 없습니다.';
+      ${group.enabled?'':'<small>연락처 또는 문자 설정 확인 필요</small>'}</div></div>`).join('')+'</div>':'미반납 내역이 없습니다.';
+    if (groups.length) {
+      const sortGroups=()=>ToolListSort.sortRows(panel.querySelector('.tool-reminder-items'),toolReminderSort);
+      ToolListSort.bind(panel.querySelector('.tool-sort-bar'),toolReminderSort,sortGroups);
+      sortGroups();
+    }
     for(const button of panel.querySelectorAll('[data-reminder]')) {
       button.onclick=async()=>{
         button.disabled=true;
@@ -1686,6 +1713,9 @@ async function loadToolReminders(panel=$('tool-reminders')) {
         try {
           const {last}=await (await apiRequest('/api/tools/manual-reminder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:button.dataset.reminder})})).json();
           status.textContent=toolReminderLabel(last);
+          const row=button.closest('[data-sort-values]');
+          const values=JSON.parse(row.dataset.sortValues);
+          row.dataset.sortValues=JSON.stringify({...values,at:last?.at,state:last?.state});
           const details=button.nextElementSibling;
           details.hidden=!last?.message;
           details.querySelector('p').textContent=last?.message||'';

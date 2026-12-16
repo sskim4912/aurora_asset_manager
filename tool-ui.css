@@ -292,3 +292,26 @@ body:has(#app.tool-only) :is(#drawer,#modal,#scanner) *{
 @media(max-width:920px){
   .tool-page>.tool-shell,#app.tool-only .tool-shell{align-content:start}
 }
+#worker-filters{flex-direction:row-reverse;justify-content:flex-start}
+.tool-sort-bar{margin:8px 0}
+.tool-shell button.tool-sort-button{
+  display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:3px 5px;
+  color:inherit;background:transparent;border:1px solid transparent;border-radius:5px;font:inherit;font-weight:700;
+}
+.tool-shell button.tool-sort-button:hover,.tool-shell button.tool-sort-button[data-direction=asc],.tool-shell button.tool-sort-button[data-direction=desc]{
+  color:#174cb9;background:#eaf1ff;border-color:#b1c5f1;
+}
+.tool-sort-button::after{content:"↕";color:var(--tool-muted);font-size:.85em}
+.tool-sort-button[data-direction=asc]::after{content:"▲"}
+.tool-sort-button[data-direction=desc]::after{content:"▼"}
+.tool-dashboard .tool-mobile-sort{display:none}
+.tool-shell input::placeholder{color:#707e92;opacity:1}
+@media(max-width:1120px){
+  .tool-dashboard .tool-mobile-sort{display:flex;margin-bottom:8px}
+}
+@media(max-width:650px){
+  .tool-table thead.tool-sort-head{position:sticky;top:0;z-index:2;display:block;width:auto;height:auto;overflow:visible;clip-path:none}
+  .tool-table .tool-sort-head tr{display:flex;flex-wrap:wrap;gap:4px;padding:5px 0}
+  .tool-table .tool-sort-head th{position:static;padding:0;border:0;box-shadow:none}
+  .tool-table .tool-sort-head th:not(:has(button)){display:none}
+}

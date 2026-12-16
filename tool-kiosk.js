@@ -52,7 +52,7 @@ async function openRecoveryForm() {
   try {
     await api('admin');
     if(!mount.isConnected)return;
-    mount.innerHTML='<h3>관리자용 카드 주소 확인</h3><form><label>발급받은 개인 카드 주소<input type="password" inputmode="url" autocomplete="off" required></label><button>작업자 확인</button></form>';
+    mount.innerHTML='<h3>관리자용 카드 주소 확인</h3><form><label>발급받은 개인 카드 주소<input type="password" inputmode="url" autocomplete="off" placeholder="발급받은 카드 주소 붙여넣기" required></label><button>작업자 확인</button></form>';
     mount.querySelector('form').onsubmit=event=>{
       event.preventDefault();
       const field=mount.querySelector('input');
@@ -91,6 +91,7 @@ async function authenticateCard(token) {
 function home() {
   waitingForCard = true;
   showStep(1);
+  pickedSort.key=returnSort.key='';
   reader?.abort(); stopCamera(); card=person=tools=kind=photo=transaction=null; picks.clear(); notice('');
   const android=!!window.NDEFReader;
   const iphone=/iPhone/i.test(navigator.userAgent);
@@ -168,13 +169,32 @@ function addQR(raw) {
   notice('추가했습니다 · '+entry.name);
   if(entry.kit.length) say('구성품이 있는 공도구입니다. 수량을 확인해 주세요.');
 }
+const pickedSort = {key:'',direction:1};
+const returnSort = {key:'',direction:1};
+function scanSortHeaders(id) {
+  return `<div id="${id}" class="tool-actions tool-sort-bar" role="group" aria-label="공구 목록 정렬">
+    <button type="button" class="tool-sort-button" data-sort-key="id">관리번호</button>
+    <button type="button" class="tool-sort-button" data-sort-key="name">공구명</button>
+    <button type="button" class="tool-sort-button" data-sort-key="status">상태</button>
+  </div>`;
+}
+function sortedPicks() {
+  return ToolListSort.sort([...picks.values()],pickedSort,(item,key)=>item[key]);
+}
 function renderPicks(latest) {
   const list=document.getElementById('picked');
-  list.innerHTML=[...picks.values()].map(item=>`<li class="${item.id===latest?'latest':''}">
-    <span>${esc(item.id+' · '+item.name)}</span><button type="button" class="secondary" data-remove-pick="${esc(item.id)}" aria-label="${esc(item.name+' 빼기')}">빼기</button></li>`).join('')
+  list.innerHTML=sortedPicks().map(item=>`<li class="${item.id===latest?'latest':''}">
+    <span>${esc(item.id+' · '+item.name)}${item.status?` <small class="tool-badge">${esc(item.status)}</small>`:''}</span><button type="button" class="secondary" data-remove-pick="${esc(item.id)}" aria-label="${esc(item.name+' 빼기')}">빼기</button></li>`).join('')
     || '<li>아직 스캔한 공구가 없습니다.</li>';
   document.getElementById('count').textContent=picks.size;
   document.getElementById('check').disabled=!picks.size;
+}
+function renderOwnReturns() {
+  const rows=tools.return.map(item=>({...item,status:'미반납'}))
+    .concat(tools.missing.map(item=>({...item,status:'구성품 미반납'})));
+  document.getElementById('own-return-list').innerHTML=ToolListSort.sort(rows,returnSort,(item,key)=>item[key])
+    .map(item=>`<li>${esc(item.id+' · '+item.name)} <span class="tool-badge">${item.status}</span>${item.qty?` <small>${Number(item.qty)}개 · 관리자에게 추가 반납</small>`:''}</li>`)
+    .join('') || '<li>내 미반납 공구가 없습니다.</li>';
 }
 async function camera(facing) {
   stopCamera();
@@ -203,12 +223,18 @@ async function scanner() {
     '<div class="tool-viewfinder"><video playsinline muted></video><div class="tool-scan-frame" aria-hidden="true"><span></span></div>'+
     '<p id="scanner-state" role="status">카메라 연결 중 · 권한을 허용해 주세요</p></div></div>'+
     '<button class="secondary" id="retry-scan" hidden>카메라 다시 연결</button>'+
-    (kind==='return'?'<details><summary>내 미반납 '+(tools.return.length+tools.missing.length)+'건</summary><ul>'+tools.return.map(t=>'<li>'+esc(t.id+' · '+t.name)+'</li>').join('')+tools.missing.map(p=>'<li>'+esc(p.id+' · '+p.name+' '+p.qty+'개 · 관리자에게 추가 반납')+'</li>').join('')+'</ul></details>':'')+
+    (kind==='return'?'<details><summary>내 미반납 '+(tools.return.length+tools.missing.length)+'건</summary>'+scanSortHeaders('return-sort')+'<ul id="own-return-list"></ul></details>':'')+
+    scanSortHeaders('picked-sort')+
     '<ul id="picked" class="tool-picked"></ul><footer><button id="check" '+(!picks.size?'disabled':'')+'>구성품 확인</button><button class="secondary" id="back">업무 선택</button></footer>';
   const scannerState=document.getElementById('scanner-state');
   const retry=document.getElementById('retry-scan');
   retry.onclick=scanner;
+  ToolListSort.bind(document.getElementById('picked-sort'),pickedSort,()=>renderPicks());
   renderPicks();
+  if (kind==='return') {
+    ToolListSort.bind(document.getElementById('return-sort'),returnSort,renderOwnReturns);
+    renderOwnReturns();
+  }
   document.getElementById('picked').onclick=event=>{
     const button=event.target.closest('[data-remove-pick]');
     if(!button)return;
@@ -257,15 +283,15 @@ async function scanner() {
 function check() {
   showStep(3,(kind==='out'?'대여':'반납')+' · 구성품 확인');
   stopCamera();notice('');
-  content.innerHTML='<h2>본체와 구성품을 확인하세요</h2><form id="verify">'+[...picks.values()].map(a=>
+  content.innerHTML='<h2>본체와 구성품을 확인하세요</h2><form id="verify">'+sortedPicks().map(a=>
     '<fieldset><legend>'+esc(a.name)+'</legend><label><input type="checkbox" required> 본체 확인</label>'+
     (kind==='return'?'<label>상태 <select class="condition" required><option value="">선택</option><option>상</option><option>중</option><option>하</option></select></label>':'')+
-    a.kit.map(k=>'<label>'+esc(k.name)+' · 기준 '+Number(k.qty)+'개 <input class="qty" type="number" min="'+(kind==='out'?Number(k.qty):0)+'" max="'+Number(k.qty)+'" required inputmode="numeric">개</label>').join('')+
+    a.kit.map(k=>'<label>'+esc(k.name)+' · 기준 '+Number(k.qty)+'개 <input class="qty" type="number" placeholder="수량" min="'+(kind==='out'?Number(k.qty):0)+'" max="'+Number(k.qty)+'" required inputmode="numeric">개</label>').join('')+
     '<p class="shortage" role="status"></p><label class="partial" hidden><input type="checkbox"> 누락분을 남기고 부분 반납</label></fieldset>').join('')+
     '<footer><button>촬영으로</button><button type="button" class="secondary" id="back">스캔으로</button></footer></form>';
   const form=document.getElementById('verify');
   const fields=[...form.querySelectorAll('fieldset')];
-  const entries=[...picks.values()];
+  const entries=sortedPicks();
   fields.forEach((field,i)=>field.oninput=event=>{
     if(kind!=='return'||!event.target.matches('.qty'))return;
     const shortages=[...field.querySelectorAll('.qty')].flatMap((input,j)=>input.value!==''&&input.validity.valid&&input.valueAsNumber<entries[i].kit[j].qty?[entries[i].kit[j].name+' '+(entries[i].kit[j].qty-input.valueAsNumber)+'개']:[]);

@@ -15,12 +15,16 @@ function formatPhone(value) {
   const end = number.length > 10 ? 7 : 6;
   return [number.slice(0,3),number.slice(3,end),number.slice(end)].filter(Boolean).join('-');
 }
+function formatBirthDate(value) {
+  return (digits(value).slice(0,6).match(/.{1,2}/g) || []).join('-');
+}
 const directory = byId('workers');
 const editor = byId('edit-worker');
 const registration = byId('register');
 const editStatus = byId('edit-status');
 let workerFilter = 'all';
 let workerPage = 1;
+const workerSort = {key:'',direction:1};
 const workersPerPage = 10;
 const issued = byId('issued');
 const statusLine = byId('status');
@@ -57,7 +61,6 @@ function action(label, listener) {
 function showWorkers() {
   const query = byId('filter').value.trim().toLowerCase();
   directory.replaceChildren();
-  byId('worker-count').textContent = '전체 ' + workers.length + '명';
   const filtered = workers.filter(worker => {
     const matchesQuery = worker.name.toLowerCase().includes(query)
       || (worker.company || '').toLowerCase().includes(query)
@@ -71,7 +74,8 @@ function showWorkers() {
   byId('workers-prev').disabled = workerPage === 1;
   byId('workers-next').disabled = workerPage === pageCount;
   byId('workers-page-label').textContent = workerPage + ' / ' + pageCount;
-  for (const worker of filtered.slice(start,start + workersPerPage)) {
+  const sorted = ToolListSort.sort(filtered,workerSort,(worker,key)=>key==='active'?Number(worker.active):worker[key]);
+  for (const worker of sorted.slice(start,start + workersPerPage)) {
     const row = document.createElement('tr');
     row.dataset.workerId = worker.id;
     row.insertCell().textContent = worker.name;
@@ -104,7 +108,7 @@ function showWorkers() {
       form.elements.name.value = worker.name;
       phoneField.value = formatPhone(worker.phone);
       companyField.value = worker.company || '';
-      birthField.value = worker.birthDatePrefix || '';
+      birthField.value = formatBirthDate(worker.birthDatePrefix || '');
       form.elements.name.focus();
     }));
     actions.append(action(worker.active ? '재발급' : '카드 발급', () => {
@@ -268,9 +272,10 @@ form.onsubmit = event => {
     return;
   }
   void save({action:'save', id:editing, name, phone, company:companyField.value.trim(),
-    birthDatePrefix:birthField.value, issueCard:!editing});
+    birthDatePrefix:digits(birthField.value), issueCard:!editing});
 };
 phoneField.oninput = () => { phoneField.value = formatPhone(phoneField.value); };
+birthField.oninput = () => { birthField.value = formatBirthDate(birthField.value); };
 byId('new-worker').onclick = () => {
   if (busy) return;
   resetForm();
@@ -301,6 +306,10 @@ byId('filter').oninput = () => {
   workerPage = 1;
   showWorkers();
 };
+ToolListSort.bind(byId('worker-sort-head'),workerSort,()=>{
+  workerPage=1;
+  showWorkers();
+});
 byId('workers-prev').onclick = () => { workerPage--; showWorkers(); };
 byId('workers-next').onclick = () => { workerPage++; showWorkers(); };
 byId('copy').onclick = async () => {

@@ -11,6 +11,7 @@ items = [{"id":f"AURORA-00{i}","name":f"공구 {i}","kit":[],"status":"상","sta
 loans = []
 messages = []
 sms_rows = []
+reminder_groups = []
 asset_data = json.loads((root / "assets.json").read_text())
 asset_data["assets"] = [dict(asset_data["assets"][0], id=t["id"], item=t["name"],
                              category="공기구", model="", tool={"state":"stored"}) for t in items]
@@ -25,7 +26,7 @@ def route_handler(route):
     elif path == "/api/tools/admin-sms":
         route.fulfill(json={"transactions":sms_rows,"reminders":[],"smsReady":True})
     elif path == "/api/tools/manual-reminder":
-        route.fulfill(json={"groups":[]} if req.method=="GET" else {})
+        route.fulfill(json={"groups":reminder_groups} if req.method=="GET" else {})
     elif path == "/api/tools/workers":
         route.fulfill(json={"workers":[],"smsReady":True})
     elif path == "/api/tools/card":
@@ -47,7 +48,7 @@ def route_handler(route):
             loans[:] = [t for t in loans if t["id"] != transaction["items"][0]["id"]]
         messages.append(transaction["kind"])
         route.fulfill(json={"partial":False,"sms":["발송 요청","발송 요청"]})
-    elif path in ("/","/tool-kiosk","/tool-kiosk.html","/tool-kiosk.js","/tool-workers","/tool-workers.js","/tool-ui.css","/material-core.js"):
+    elif path in ("/","/tool-kiosk","/tool-kiosk.html","/tool-kiosk.js","/tool-workers","/tool-workers.js","/tool-list-sort.js","/tool-ui.css","/material-core.js"):
         file = "index.html" if path=="/" else path.lstrip("/")+".html" if path in ("/tool-kiosk","/tool-workers") else path.lstrip("/")
         route.fulfill(path=root / file)
     else:
@@ -117,9 +118,20 @@ with sync_playwright() as pw:
     expect(page.get_by_role("heading",name="미반납 현황",exact=True)).to_be_visible()
     assert abs(list_header.bounding_box()["y"] - before) < 2
     expect(page.locator("#tool-reminders")).to_be_hidden()
-    page.locator("#tool-reminder-slot summary").click()
+    page.locator("#tool-reminder-slot > summary").click()
     expect(page.locator("#tool-reminders")).to_have_text("미반납 내역이 없습니다.")
-    page.locator("#tool-reminder-slot summary").click()
+    reminder_groups.extend([
+        {"id":"worker-z","name":"홍 작업자","items":["공구 2"],"enabled":True},
+        {"id":"worker-a","name":"김 작업자","items":["공구 1"],"enabled":True}
+    ])
+    page.get_by_role("link",name="공구 현황",exact=True).click()
+    page.get_by_role("link",name="미반납 현황",exact=True).click()
+    reminder_sort=page.locator('#tool-reminders [data-sort-key="name"]')
+    reminder_sort.click()
+    expect(page.locator("#tool-reminders .tool-reminder-row").first).to_contain_text("김 작업자")
+    reminder_sort.click()
+    expect(page.locator("#tool-reminders .tool-reminder-row").first).to_contain_text("홍 작업자")
+    page.locator("#tool-reminder-slot > summary").click()
     expect(page.locator("#tool-reminders")).to_be_hidden()
     overview_toggle.click()
     page.get_by_role("link",name="공구 현황",exact=True).click()
@@ -136,6 +148,11 @@ with sync_playwright() as pw:
     page.reload()
     expect(page.get_by_role("cell",name="공구 1",exact=True)).to_have_count(2)
     expect(page.get_by_role("cell",name="발송 접수",exact=True)).to_be_visible()
+    sms_sort=page.locator('.tool-sms-table [data-sort-key="name"]')
+    sms_sort.click()
+    expect(sms_sort.locator("..")).to_have_attribute("aria-sort","ascending")
+    sms_sort.click()
+    expect(sms_sort.locator("..")).to_have_attribute("aria-sort","descending")
     policy = page.locator("#tool-sms-view summary").filter(has_text="미반납 자동 독촉")
     expect(page.get_by_text("당일 16:00 · 다음 날 09:00 자동 알림")).to_be_hidden()
     policy.click()
@@ -207,6 +224,10 @@ with sync_playwright() as pw:
     expect(page.locator("#scanner-state")).to_contain_text("인식 대기")
     scan(items[0]["id"],1)
     scan(items[1]["id"],2)
+    page.locator('#picked-sort [data-sort-key="name"]').click()
+    expect(page.locator("#picked li").first).to_contain_text("공구 1")
+    page.locator('#picked-sort [data-sort-key="name"]').click()
+    expect(page.locator("#picked li").first).to_contain_text("공구 2")
     page.get_by_role("button",name="공구 1 빼기").click()
     expect(page.locator("#count")).to_have_text("1")
     scan(items[0]["id"],2)

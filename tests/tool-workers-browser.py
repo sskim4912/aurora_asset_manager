@@ -27,6 +27,7 @@ def serve(route):
                 return
             assert operation["phone"] == "01012345678"
             assert operation["issueCard"] is True
+            assert operation["birthDatePrefix"] == "900101"
             worker = {"id": "worker-1", "name": operation["name"],
                       "phone": operation["phone"], "company": operation["company"],
                       "birthDatePrefix": operation["birthDatePrefix"], "active": False}
@@ -38,7 +39,7 @@ def serve(route):
         workers[0]["active"] = True
         route.fulfill(json={"id": workers[0]["id"], "worker": workers[0]})
         return
-    if path in ("/tool-workers.html", "/tool-workers.js", "/tool-ui.css"):
+    if path in ("/tool-workers.html", "/tool-workers.js", "/tool-list-sort.js", "/tool-ui.css"):
         route.fulfill(path=root / path.lstrip("/"))
     else:
         route.abort()
@@ -78,7 +79,10 @@ with sync_playwright() as playwright:
     name.fill("테스트 작업자")
     phone.fill("01012345678")
     page.get_by_label("회사명").fill("테스트 협력사")
-    page.get_by_label("생년월일 여섯 자리 (선택)").fill("900101")
+    birth = page.get_by_label("생년월일 여섯 자리 (선택)")
+    birth.fill("900101")
+    expect(birth).to_have_value("90-01-01")
+    expect(name).to_have_attribute("placeholder","예: 김민수")
     page.get_by_role("button", name="저장하고 NFC 등록").click()
     expect(page.locator("#card-worker")).to_contain_text("테스트 작업자")
     expect(page.locator("#card-url")).to_have_value(card_url)
@@ -114,7 +118,7 @@ with sync_playwright() as playwright:
     expect(page.get_by_role("button", name="저장하고 NFC 등록")).not_to_be_visible()
     expect(phone).to_have_value("010-1234-5678")
     expect(page.get_by_label("회사명")).to_have_value("테스트 협력사")
-    expect(page.get_by_label("생년월일 여섯 자리 (선택)")).to_have_value("900101")
+    expect(page.get_by_label("생년월일 여섯 자리 (선택)")).to_have_value("90-01-01")
     expect(page.locator("#workers")).not_to_contain_text("900101")
     name.fill("취소할 수정")
     page.get_by_role("button", name="취소", exact=True).click()
@@ -140,6 +144,16 @@ with sync_playwright() as playwright:
     expect(page.locator("#workers tr")).to_have_count(10)
     page.get_by_role("button", name="다음", exact=True).click()
     expect(page.locator("#workers tr")).to_have_count(2)
+    page.locator('[data-sort-key="name"]').click()
+    expect(page.locator('[data-sort-key="name"]').locator("..")).to_have_attribute("aria-sort","ascending")
+    page.locator('[data-sort-key="name"]').click()
+    expect(page.locator('[data-sort-key="name"]').locator("..")).to_have_attribute("aria-sort","descending")
+    page.locator('[data-sort-key="company"]').click()
+    expect(page.locator('[data-sort-key="company"]').locator("..")).to_have_attribute("aria-sort","ascending")
+    page.locator('[data-sort-key="active"]').click()
+    expect(page.locator("#workers tr").first).to_contain_text("활성 카드 없음")
+    page.locator('[data-sort-key="active"]').click()
+    expect(page.locator("#workers tr").first).to_contain_text("카드 발급됨")
     page.get_by_role("button", name="NFC 발급 완료").click()
     expect(page.locator("#workers tr")).to_have_count(1)
     expect(page.locator("#workers")).to_contain_text("수정한 작업자")
