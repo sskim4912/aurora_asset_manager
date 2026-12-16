@@ -30,7 +30,7 @@
 <label>이름 <input name="name" placeholder="예: 김민수" maxlength="80" required></label>
 <label>회사명 <input name="company" placeholder="예: Aurora 협력사" maxlength="100" autocomplete="organization"></label>
 <label>휴대전화 번호 <input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="예: 010-1234-5678" required></label>
-<label>생년월일 여섯 자리 (선택)<input name="birthDatePrefix" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]{2}-[0-9]{2}-[0-9]{2}" maxlength="8" placeholder="예: 90-01-01"></label>
+<label>생년월일 (주민번호 앞자리)<input name="birthDatePrefix" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]{2}-[0-9]{2}-[0-9]{2}" maxlength="8" placeholder="예: 900101"></label>
 </div>
 <div class="tool-actions"><button id="save-worker">저장하고 NFC 등록</button><button type="button" class="secondary" id="new-worker">새 작업자</button><button type="button" class="secondary" id="cancel-edit" hidden>취소</button></div>
 </form>
