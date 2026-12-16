@@ -1,7 +1,7 @@
 :root{
   --tool-ink:#172235;--tool-muted:#546176;--tool-blue:#2456c7;--tool-bg:#f3f5f9;--tool-line:#dce3ee;
-  --tool-nav-size:18px;--tool-page-title-size:22px;--tool-section-size:20px;
-  --tool-list-title-size:17px;--tool-label-size:14px;--tool-heading-weight:700;
+  --tool-nav-size:16px;--tool-page-title-size:12px;--tool-section-size:12px;
+  --tool-list-title-size:12px;--tool-label-size:12px;--tool-heading-weight:700;
 }
 .tool-page{margin:0;background:var(--tool-bg);color:var(--tool-ink);font:15px/1.5 system-ui,sans-serif}
 .tool-page *{box-sizing:border-box}
@@ -137,7 +137,7 @@
   .tool-stage-tag[data-phase]::after,.tool-stage-tag[data-phase] .tool-tag-symbol{animation:none}
 }
 .tool-page .tool-card-address{min-height:42px;margin-top:6px;overflow-wrap:anywhere}
-:root{--tool-font:system-ui,-apple-system,"Segoe UI","Noto Sans KR",sans-serif}
+:root{--tool-font:"Malgun Gothic","맑은 고딕","Noto Sans KR",system-ui,sans-serif}
 .tool-page,#app.tool-only{font:var(--tool-label-size)/1.5 var(--tool-font)}
 #app.tool-only>#view{max-width:none;width:100%;padding:0}
 .tool-shell,#app.tool-only .tool-shell{grid-template-columns:228px minmax(0,1fr);min-height:100vh;gap:0}
@@ -235,10 +235,23 @@
 .tool-shell .tool-kiosk #out,.tool-shell .tool-kiosk #return{font-weight:var(--tool-heading-weight)}
 @media(max-width:920px){
   .tool-shell>.tool-nav,#app.tool-only .tool-nav{padding:8px 10px;gap:3px 5px}
-  .tool-nav a,.tool-nav button{font-size:15px;min-height:38px;padding:8px 10px}
+  .tool-nav a,.tool-nav button{font-size:14px;min-height:38px;padding:8px 10px}
   .tool-nav .tool-brand{margin:0 4px 0 0}
 }
 @media(max-width:650px){
   .tool-dashboard .tool-metrics button{padding:10px 12px}
   .tool-dashboard .tool-metrics strong{font-size:28px}
 }
+
+/* A single text size on the right, including legacy asset controls and dialogs. */
+.tool-shell .tool-workspace,
+.tool-shell .tool-workspace *,
+body:has(#app.tool-only) :is(#drawer,#modal,#scanner),
+body:has(#app.tool-only) :is(#drawer,#modal,#scanner) *{
+  font-family:var(--tool-font)!important;
+  font-size:var(--tool-label-size)!important;
+}
+.tool-sms-table td[data-label]::before,.tool-disclosure .tool-disclosure-state::after{
+  font-size:var(--tool-label-size);
+}
+.tool-nav .tool-brand::before{font-family:var(--tool-font)}

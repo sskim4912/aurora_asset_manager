@@ -59,6 +59,15 @@ with sync_playwright() as playwright:
     page.goto(origin + "/tool-workers.html")
     name = page.get_by_label("이름", exact=True)
     phone = page.get_by_label("휴대전화 번호")
+    typography = page.evaluate("""() => [
+        '.tool-nav [aria-current]', '.tool-workspace h1', '#form-heading',
+        '#worker-form label', '#worker-form input', '#save-worker'
+    ].map(selector => {
+        const style = getComputedStyle(document.querySelector(selector));
+        return [style.fontSize, style.fontFamily];
+    })""")
+    assert [size for size, _ in typography] == ["14px", "12px", "12px", "12px", "12px", "12px"], typography
+    assert all("Malgun Gothic" in family for _, family in typography), typography
     name.fill("초안")
     phone.fill("01012345678")
     expect(phone).to_have_value("010-1234-5678")
