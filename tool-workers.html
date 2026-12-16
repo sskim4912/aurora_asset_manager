@@ -4,39 +4,53 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>작업자·NFC 카드 관리 · Aurora</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#edf3fa;color:#163250;font:16px system-ui,sans-serif}
-main{max-width:780px;margin:auto;padding:24px 16px}section{background:#fff;border-radius:14px;padding:20px;margin:16px 0}
-button{min-height:44px;border:1px solid #155fa9;border-radius:8px;background:#155fa9;color:white;font:inherit;font-weight:700;padding:8px 14px;cursor:pointer}
-button:disabled{opacity:.55}button.secondary{background:white;color:#155fa9}a{color:#155fa9}
-label{display:block;margin:8px 0}input{display:block;width:100%;padding:8px;margin:5px 0 10px;font:inherit}li{padding:10px 0;border-bottom:1px solid #ddd}li button{margin:5px 8px 0 0}
-input{min-width:0;max-width:100%}h1{font-size:clamp(1.5rem,6vw,2rem)}section{overflow-wrap:anywhere}
-#worker-form .actions{display:flex;flex-wrap:wrap;gap:8px}
-[hidden]{display:none!important}
-</style>
-<main>
+<link rel="stylesheet" href="/tool-ui.css?v=1">
+<body class="tool-page">
+<div class="tool-shell">
+<nav class="tool-nav" aria-label="공구 관리">
+<a href="/?toolAdmin=1" class="tool-brand">공구 관리 시스템</a>
+<a href="/?toolAdmin=1">공구 현황</a>
+<a href="/tool-workers" aria-current="page">작업자 관리</a>
+<a href="/?toolAdmin=1&tools=unreturned">미반납 현황</a>
+<a href="/?toolAdmin=1&tools=sms">문자 발송 기록</a>
+<a href="/tool-kiosk">작업자 화면</a>
 <a href="/">Aurora 홈</a>
-<h1>작업자·NFC 카드 관리</h1>
+</nav>
+<main class="tool-workspace">
+<div class="tool-heading"><h1>작업자 관리</h1><span id="sms" class="tool-badge" hidden></span></div>
 <p id="status" role="status"></p>
-<p id="sms"></p>
+<div id="registration-home"></div>
+<dialog id="edit-worker" aria-labelledby="form-heading"></dialog>
 <section id="register" hidden>
 <h2 id="form-heading">작업자 등록</h2>
-<p id="edit-card-status" hidden></p>
+<p id="edit-card-status" class="tool-badge" hidden></p>
+<p id="edit-status" role="status" hidden></p>
 <form id="worker-form">
+<div class="tool-grid">
 <label>이름 <input name="name" maxlength="80" required></label>
 <label>휴대전화 번호 <input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" required></label>
-<div class="actions"><button id="save-worker">저장하고 NFC 등록</button><button type="button" class="secondary" id="new-worker">새 작업자</button><button type="button" class="secondary" id="cancel-edit" hidden>취소</button></div>
+</div>
+<div class="tool-actions"><button id="save-worker">저장하고 NFC 등록</button><button type="button" class="secondary" id="new-worker">새 작업자</button><button type="button" class="secondary" id="cancel-edit" hidden>취소</button></div>
 </form>
 </section>
-<section id="issued" hidden>
-<h2>NFC 카드 발급</h2>
-<p id="card-worker"></p>
+<div id="issued" hidden>
+<section><h2>NFC 카드 발급 및 등록</h2>
+<p id="card-worker"></p><p id="issue-state" class="tool-badge">카드 확인 대기</p></section>
+<div class="tool-grid">
+<section>
 <p>빈 NFC 카드 한 장을 준비해 주세요. 준비한 주소는 30분 동안 확인할 수 있습니다.</p>
 <h3>1. 카드에 쓰기</h3>
+<div class="tool-actions">
+<button type="button" class="secondary" id="guide-android">Android 웹 쓰기</button>
+<button type="button" class="secondary" id="guide-iphone">iPhone NFC Tools</button>
+</div>
 <p id="write-help">아이폰에서는 주소를 복사한 뒤 NFC Tools에서 <strong>쓰기 → 기록 추가하기 → 사용자 정의 URL → 쓰기</strong>를 눌러 빈 카드를 대세요.</p>
 <label>이 작업자의 카드 주소 <input id="card-url" readonly autocomplete="off"></label>
 <button id="copy">주소 복사</button> <button id="write" hidden>빈 카드에 쓰기</button>
+</section>
+<section>
 <h3>2. 다시 읽어 발급 완료</h3>
+<div class="tool-card-preview"><strong id="preview-worker"></strong>개인 NFC 카드</div>
 <p id="read-help">NFC Tools의 <strong>읽기</strong>에서 카드의 URL을 복사해 아래에 붙여넣으세요.</p>
 <button id="read" hidden>카드 다시 읽기</button>
 <form id="read-form">
@@ -44,13 +58,29 @@ input{min-width:0;max-width:100%}h1{font-size:clamp(1.5rem,6vw,2rem)}section{ove
 <button>확인하고 발급 완료</button>
 </form>
 <p id="card-status" role="status"></p>
-<button id="hide" type="button" class="secondary">닫기</button>
+<button id="hide" type="button" class="secondary">작업자 목록으로</button>
 </section>
+</div>
+</div>
 <section id="directory" hidden>
-<h2>등록된 작업자</h2>
+<h2>등록된 작업자 <span id="worker-count" class="tool-badge"></span></h2>
 <label>이름 또는 번호 검색 <input id="filter" type="search"></label>
-<ul id="workers"></ul>
+<div class="tool-actions" id="worker-filters">
+<button type="button" data-filter="all" aria-pressed="true">전체</button>
+<button type="button" data-filter="active" aria-pressed="false">NFC 발급 완료</button>
+<button type="button" data-filter="inactive" aria-pressed="false">미발급</button>
+</div>
+<table class="tool-table">
+<thead><tr><th scope="col">이름</th><th scope="col">휴대전화 번호</th><th scope="col">NFC 카드 상태</th><th scope="col">관리</th></tr></thead>
+<tbody id="workers"></tbody>
+</table>
+<div id="worker-pages" class="tool-actions tool-pagination" hidden>
+<button type="button" class="secondary" id="workers-prev">이전</button>
+<span id="workers-page-label" aria-live="polite"></span>
+<button type="button" class="secondary" id="workers-next">다음</button>
+</div>
 </section>
 </main>
-<script src="/tool-workers.js?v=worker-edit-3" defer></script>
+</div>
+<script src="/tool-workers.js?v=tool-design-1" defer></script>
 </html>

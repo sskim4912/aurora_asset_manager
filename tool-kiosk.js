@@ -114,7 +114,7 @@ function home() {
 }
 function workMenu() {
   notice('');
-  content.innerHTML='<h2>'+esc(person.name)+'님, 업무를 선택하세요</h2><button id="out">반출하기</button> <button id="return">반납하기</button> <button class="secondary" id="exit">처음으로</button>';
+  content.innerHTML='<h2>'+esc(person.name)+'님, 업무를 선택하세요</h2><div class="tool-actions"><button id="out">반출하기</button><button id="return">반납하기</button><button class="secondary" id="exit">처음으로</button></div>';
   document.getElementById('exit').onclick=home;
   for(const action of ['out','return']) document.getElementById(action).onclick=()=>{
     kind=action; picks.clear(); transaction=null; photo=null; scanner();

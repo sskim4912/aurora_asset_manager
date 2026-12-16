@@ -10,6 +10,12 @@ function formatPhone(value) {
   return [number.slice(0,3),number.slice(3,end),number.slice(end)].filter(Boolean).join('-');
 }
 const directory = byId('workers');
+const editor = byId('edit-worker');
+const registration = byId('register');
+const editStatus = byId('edit-status');
+let workerFilter = 'all';
+let workerPage = 1;
+const workersPerPage = 10;
 const issued = byId('issued');
 const statusLine = byId('status');
 const write = byId('write');
@@ -45,14 +51,32 @@ function action(label, listener) {
 function showWorkers() {
   const query = byId('filter').value.trim().toLowerCase();
   directory.replaceChildren();
-  for (const worker of workers) {
-    if (!worker.name.toLowerCase().includes(query) && !(digits(query) && worker.phone.includes(digits(query)))) continue;
-    const row = document.createElement('li');
+  byId('worker-count').textContent = '전체 ' + workers.length + '명';
+  const filtered = workers.filter(worker => {
+    const matchesQuery = worker.name.toLowerCase().includes(query)
+      || (digits(query) && worker.phone.includes(digits(query)));
+    return matchesQuery && (workerFilter === 'all' || worker.active === (workerFilter === 'active'));
+  });
+  const pageCount = Math.max(1, Math.ceil(filtered.length / workersPerPage));
+  workerPage = Math.min(workerPage,pageCount);
+  const start = (workerPage - 1) * workersPerPage;
+  byId('worker-pages').hidden = pageCount === 1;
+  byId('workers-prev').disabled = workerPage === 1;
+  byId('workers-next').disabled = workerPage === pageCount;
+  byId('workers-page-label').textContent = workerPage + ' / ' + pageCount;
+  for (const worker of filtered.slice(start,start + workersPerPage)) {
+    const row = document.createElement('tr');
     row.dataset.workerId = worker.id;
-    const name = document.createElement('strong');
-    name.textContent = worker.name;
-    row.append(name, ' · ' + formatPhone(worker.phone) + (worker.active ? ' · 카드 발급됨' : ' · 활성 카드 없음'), document.createElement('br'));
-    row.append(action('수정', () => {
+    row.insertCell().textContent = worker.name;
+    row.insertCell().textContent = formatPhone(worker.phone);
+    const badge = document.createElement('span');
+    badge.className = 'tool-badge' + (worker.active ? ' ready' : '');
+    badge.textContent = worker.active ? '카드 발급됨' : '활성 카드 없음';
+    row.insertCell().append(badge);
+    const actions = document.createElement('div');
+    actions.className = 'tool-actions';
+    row.insertCell().append(actions);
+    actions.append(action('수정', () => {
       if (busy) return;
       editing = worker.id;
       saveButton.textContent = '변경사항 저장';
@@ -62,11 +86,15 @@ function showWorkers() {
       byId('new-worker').hidden = true;
       byId('cancel-edit').hidden = false;
       statusLine.textContent = '';
+      editStatus.textContent = '';
+      editStatus.hidden = false;
+      editor.append(registration);
+      if (!editor.open) editor.showModal();
       form.elements.name.value = worker.name;
       phoneField.value = formatPhone(worker.phone);
       form.elements.name.focus();
     }));
-    row.append(action(worker.active ? '재발급' : '카드 발급', () => {
+    actions.append(action(worker.active ? '재발급' : '카드 발급', () => {
       if (issuingId) {
         cardStatus.textContent = '진행 중인 카드 발급을 완료하거나 닫아 주세요.';
         issued.scrollIntoView({block:'nearest'});
@@ -75,12 +103,16 @@ function showWorkers() {
       if (worker.active && !confirm('새 카드 확인을 마치면 기존 카드가 정지됩니다. 재발급할까요?')) return;
       void save({action:'issue', id:worker.id});
     }));
-    if (worker.active) row.append(action('카드 정지', () => {
+    if (worker.active) actions.append(action('카드 정지', () => {
       if (confirm('이 카드로 로그인할 수 없게 됩니다. 정지할까요?')) void save({action:'revoke', id:worker.id});
     }));
     directory.append(row);
   }
-  if (!directory.children.length) directory.textContent = '표시할 작업자가 없습니다.';
+  if (!directory.children.length) {
+    const cell = directory.insertRow().insertCell();
+    cell.colSpan = 4;
+    cell.textContent = '표시할 작업자가 없습니다.';
+  }
 }
 async function loadWorkers() {
   const result = await request();
@@ -88,9 +120,15 @@ async function loadWorkers() {
   showWorkers();
   byId('register').hidden = false;
   byId('directory').hidden = false;
+  byId('sms').hidden = false;
+  byId('sms').classList.toggle('ready',result.smsReady);
   byId('sms').textContent = result.smsReady ? '문자 발송 설정이 등록되어 있습니다.' : '문자 발송에 필요한 솔라피 설정 또는 관리자 번호가 비어 있습니다.';
 }
 function resetForm() {
+  if (editor.open) editor.close();
+  byId('registration-home').after(registration);
+  editStatus.hidden = true;
+  editStatus.textContent = '';
   form.reset();
   saveButton.textContent = '저장하고 NFC 등록';
   editing = '';
@@ -103,25 +141,32 @@ async function save(operation) {
   if (busy || (nfcOperation && operation.action !== 'confirm')) return;
   busy = true;
   saveButton.disabled = true;
-  statusLine.textContent = '저장 중…';
+  (editing ? editStatus : statusLine).textContent = '저장 중…';
   try {
     const result = await request(operation);
     if (result.worker) {
       const index = workers.findIndex(worker => worker.id === result.id);
       if (index < 0) workers.push(result.worker);
       else workers[index] = result.worker;
-      if (operation.action === 'save') byId('filter').value = '';
+      if (operation.action === 'save') {
+        byId('filter').value = '';
+        setWorkerFilter('all');
+      }
       showWorkers();
     } else if (operation.action === 'confirm') {
       await loadWorkers();
     }
     if (result.cardUrl) {
       issuingId = result.id;
-      byId('card-worker').textContent = workers.find(worker => worker.id === issuingId)?.name || '';
+      const worker = workers.find(worker => worker.id === issuingId);
+      byId('card-worker').textContent = worker.name + ' · ' + formatPhone(worker.phone);
+      byId('preview-worker').textContent = worker.name;
+      byId('issue-state').textContent = worker.active ? '새 카드 확인 대기 · 기존 카드 사용 중' : '미발급 · 카드 확인 대기';
       cardStatus.textContent = '';
       byId('read-url').value = '';
       byId('card-url').value = result.cardUrl;
       issued.hidden = false;
+      registration.hidden = byId('directory').hidden = true;
       byId('card-url').focus();
     }
     if (operation.action === 'save') {
@@ -147,7 +192,7 @@ async function save(operation) {
         // Show the original save error if refreshing the directory also fails.
       }
     }
-    (operation.action === 'confirm' && issuingId ? cardStatus : statusLine).textContent = error.message;
+    (operation.action === 'confirm' && issuingId ? cardStatus : editing ? editStatus : statusLine).textContent = error.message;
   } finally {
     busy = false;
     saveButton.disabled = false;
@@ -168,11 +213,12 @@ function showDuplicate(phone, id) {
   const worker = workers.find(worker => worker.id !== id && worker.phone === phone);
   if (!worker) return false;
   if (id) {
-    statusLine.textContent = '이 번호는 ' + worker.name + ' 작업자에게 등록되어 있습니다.';
+    editStatus.textContent = '이 번호는 ' + worker.name + ' 작업자에게 등록되어 있습니다.';
     phoneField.focus();
     return true;
   }
   byId('filter').value = formatPhone(phone);
+  setWorkerFilter('all');
   showWorkers();
   statusLine.textContent = '이미 등록된 전화번호입니다. 아래 작업자 목록에서 카드를 관리하세요.';
   byId('directory').scrollIntoView({block:'nearest'});
@@ -184,7 +230,7 @@ form.onsubmit = event => {
   const phone = digits(phoneField.value);
   const name = form.elements.name.value.trim();
   if (!name || !/^(?:010[0-9]{8}|01[16789][0-9]{7,8})$/.test(phone)) {
-    statusLine.textContent = '작업자 이름과 휴대전화 번호를 확인해 주세요.';
+    (editing ? editStatus : statusLine).textContent = '작업자 이름과 휴대전화 번호를 확인해 주세요.';
     return;
   }
   if (showDuplicate(phone, editing)) return;
@@ -200,11 +246,34 @@ byId('new-worker').onclick = () => {
   if (busy) return;
   resetForm();
   byId('filter').value = '';
+  setWorkerFilter('all');
   showWorkers();
   statusLine.textContent = '';
   form.elements.name.focus();
 };
-byId('filter').oninput = showWorkers;
+editor.oncancel = event => {
+  event.preventDefault();
+  byId('cancel-edit').click();
+};
+function setWorkerFilter(filter) {
+  workerFilter = filter;
+  workerPage = 1;
+  for (const button of byId('worker-filters').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed',String(button.dataset.filter === filter));
+  }
+}
+for (const button of byId('worker-filters').querySelectorAll('button')) {
+  button.onclick = () => {
+    setWorkerFilter(button.dataset.filter);
+    showWorkers();
+  };
+}
+byId('filter').oninput = () => {
+  workerPage = 1;
+  showWorkers();
+};
+byId('workers-prev').onclick = () => { workerPage--; showWorkers(); };
+byId('workers-next').onclick = () => { workerPage++; showWorkers(); };
 byId('copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText(byId('card-url').value);
@@ -220,6 +289,7 @@ function closeIssue() {
   byId('card-url').value = '';
   byId('read-url').value = '';
   issued.hidden = true;
+  registration.hidden = byId('directory').hidden = false;
 }
 byId('hide').onclick = () => {
   if (!busy && confirm('발급 화면을 닫으면 다시 발급을 시작해야 합니다. 닫을까요?')) closeIssue();
@@ -239,12 +309,23 @@ byId('read-form').onsubmit = event => {
 };
 
 const read = byId('read');
-write.hidden = read.hidden = !canUseNfc;
-if (canUseNfc) {
-  byId('write-help').textContent = '쓰기 버튼을 누르고 휴대폰에 빈 카드를 대세요. 이미 기록된 링크는 덮어쓰지 않습니다.';
-  byId('read-help').textContent = '카드를 잠시 떼었다가 다시 읽기 버튼을 누르고 같은 카드를 대세요.';
-  byId('read-form').hidden = true;
+function selectGuide(android) {
+  byId('guide-android').setAttribute('aria-pressed',String(android));
+  byId('guide-iphone').setAttribute('aria-pressed',String(!android));
+  write.hidden = read.hidden = !android || !canUseNfc;
+  byId('read-form').hidden = android;
+  byId('copy').hidden = android;
+  byId('write-help').textContent = android
+    ? canUseNfc ? '쓰기 버튼을 누르고 휴대폰 뒷면에 빈 NFC 카드를 대세요.'
+      : '웹 쓰기는 NFC를 지원하는 Android 기기의 Chrome에서 사용할 수 있습니다.'
+    : '주소 복사 후 NFC Tools에서 쓰기 → 기록 추가하기 → 사용자 정의 URL → 쓰기를 누르고 빈 카드를 대세요.';
+  byId('read-help').textContent = android
+    ? '카드를 잠시 떼었다가 다시 읽기 버튼을 누르고 같은 카드를 대세요.'
+    : 'NFC Tools의 읽기에서 카드 URL을 복사해 아래에 붙여넣으세요.';
 }
+byId('guide-android').onclick = () => selectGuide(true);
+byId('guide-iphone').onclick = () => selectGuide(false);
+selectGuide(canUseNfc);
 async function useNfc(mode) {
   if (busy || nfcOperation || !issuingId) return;
   const controller = new AbortController();

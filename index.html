@@ -6,6 +6,7 @@
 (function () { var NEW = 'https://aurora-asset-manager.sskim4912.workers.dev/'; if (NEW && location.hostname === 'sskim4912.github.io') location.replace(NEW + location.search + location.hash); })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#312e81">
+<link rel="stylesheet" href="/tool-ui.css?v=1">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -1192,8 +1193,10 @@ async function reloadData() {
   catch (e) { dataLoadState = 'error'; DOC = DOC || normalizeDoc(lsGet('aam_gcs_cache') || seedDoc()); setSync('err', e.message); toast('데이터를 불러오지 못했어요 · ' + e.message, 'err'); }
   render(); if (DRAWER) renderDrawer();
   if (dataLoadState==='ready' && new URLSearchParams(location.search).get('toolAdmin')==='1') {
-    const url=new URL(location.href); url.searchParams.delete('toolAdmin'); history.replaceState(null,'',url);
-    await enterToolAdmin();
+    const url=new URL(location.href), section=url.searchParams.get('tools');
+    url.searchParams.delete('toolAdmin'); url.searchParams.delete('tools'); history.replaceState(null,'',url);
+    enterToolAdmin(section==='unreturned'?'unreturned':'all');
+    if(section==='sms') void openToolSmsHistory();
   }
   if (!$('app').classList.contains('hidden') && DOC) autoStartAudit();
   if (PENDING_ID) {
@@ -1342,12 +1345,16 @@ function renderAssets() {
   const c = catalog(); const items = UI.cat === '전체' ? [] : UI.cat==='자재'?[...new Set(DOC.assets.filter(isMaterial).map(a=>a.item))]:c[UI.cat];
   const sel = (key, all, list) => `<select class="sel" onchange="UI.${key}=this.value;${key === 'cat' ? "UI.item='전체';UI.filter='all';UI.sel.clear();if(UI.cat==='자재')UI.mode='list';render()" : 'refreshList()'}">${['전체', ...list].map(k => `<option ${UI[key] === k ? 'selected' : ''} value="${esc(k)}">${k === '전체' ? all : esc(k)}</option>`).join('')}</select>`;
   const fk = FILTER_KO[UI.filter];
-  return `
-  ${UI.mode === 'map' ? '' : cardsHTML()}
+  const toolbar = `
   <div class="toolbar">
     <div class="search-row"><label class="search">${icon('search', 16)}<input id="q" placeholder="${UI.cat==='자재'?'품명·규격·관리번호·PO·PL 검색':'품목·위치·관리번호 검색'}" aria-label="자산 검색" value="${esc(UI.q)}" oninput="UI.q=this.value;refreshList()"></label><button class="btn mobile-only filter-toggle" onclick="openAssetFilters()" aria-label="필터 및 정렬">${icon('settings',16)} <span class="map-filter-text">필터</span></button>${UI.mode==='map'?'<button class="btn mobile-map-only" type="button" onclick="UI.mode=&quot;list&quot;;render()">목록</button>':''}</div>
     <div class="quick-filters">${sel('cat', '분류 전체', CATEGORIES)}${items.length ? sel('item', '품목 전체', items) : ''}${sel('loc', '위치 전체', DOC.locations)}</div>
   </div>
+`;
+  if(UI.cat==='공기구' && UI.mode==='list') return renderToolDashboard(toolbar);
+  return `
+  ${UI.mode === 'map' ? '' : cardsHTML()}
+  ${toolbar}
   <div class="asset-actions">
     <div class="primary-actions">
       <button class="btn scan-action" onclick="openScanner()" aria-label="QR 스캔 열기" title="스캔 후 사진·위치 저장">${icon('qr',18)}<span>QR 스캔</span></button>
@@ -1365,12 +1372,46 @@ function renderAssets() {
   <div id="sel-bar"></div>
   <div id="asset-list"></div>`;
 }
+function renderToolDashboard(toolbar) {
+  const tools = DOC.assets.filter(a=>isTool(a)&&!a.out);
+  const metrics = [
+    ['전체 공구',tools.length,'all'],
+    ['반출 중',tools.filter(a=>toolMatches(a,'out')).length,'out'],
+    ['미반납',tools.filter(a=>toolMatches(a,'unreturned')).length,'unreturned'],
+    ['창고 보관',tools.filter(a=>toolState(a)==='stored'&&!toolMissing(a).length).length,'stored']
+  ];
+  return `<div class="tool-shell tool-dashboard">
+  <nav class="tool-nav" aria-label="공구 관리">
+    <strong class="tool-brand">공구 관리 시스템</strong>
+    <button type="button" data-tool-nav="all" onclick="setToolFilter('all')">공구 현황</button>
+    <a href="/tool-workers">작업자 관리 · NFC 카드</a>
+    <button type="button" data-tool-nav="unreturned" onclick="setToolFilter('unreturned')">미반납 현황</button>
+    <button type="button" onclick="openToolSmsHistory()">문자 발송 기록</button>
+    <a href="/tool-kiosk">작업자 대여·반납</a>
+    <a href="/">Aurora 홈</a>
+  </nav>
+  <div class="tool-workspace">
+    <header class="tool-heading"><h1 id="tool-dashboard-title" tabindex="-1">공구 현황</h1><span class="tool-badge">자동 미반납 알림 · 16시 / 다음 날 09시</span></header>
+    <div class="tool-metrics">${metrics.map(([label,count,filter])=>`<button class="btn tool-panel" type="button" onclick="setToolFilter('${filter}')">${label}<strong>${count}개</strong></button>`).join('')}</div>
+    <section class="tool-panel tool-search">
+      <h2>공구 검색</h2>${toolbar}
+      <div class="tool-actions"><button class="btn primary" onclick="openRegistration()">신규 공구 등록</button>
+      <button class="btn" onclick="openScanner()">QR 스캔</button>
+      <button class="btn" onclick="UI.mode='map';render()">지도 보기</button></div>
+    </section>
+    <section class="tool-panel">
+      <div class="tool-heading"><h2>공구 대여·반납 현황</h2><span id="asset-count"></span></div>
+      <div id="tool-filters">${toolFiltersHTML()}</div><div id="sel-bar"></div><div id="asset-list"></div>
+    </section>
+  </div>
+  </div>`;
+}
 function openToolManagement() { enterToolAdmin(); }
-function enterToolAdmin() {
-  Object.assign(UI, { cat:'공기구', item:'전체', loc:'전체', filter:'all', toolFilter:'all', q:'', mode:'list' });
+function enterToolAdmin(toolFilter='all') {
+  Object.assign(UI, { cat:'공기구', item:'전체', loc:'전체', filter:'all', toolFilter, q:'', mode:'list' });
   UI.sel.clear();
   render();
-  $('tool-management')?.focus();
+  $('tool-dashboard-title')?.focus({preventScroll:true});
 }
 async function openToolSmsHistory() {
   try {
@@ -1410,7 +1451,14 @@ function applyAssetFilters() {
   UI.sort = { k: $('filter-sort').value, d: Number($('filter-direction').value) };
   lsSet('aam_sort', UI.sort); UI.sel.clear(); closeModal(); render();
 }
-function afterAssets() { if (UI.mode === 'map') initMainMap(); else updateAssetList(); void loadToolReminders(); }
+function afterAssets() {
+  if (UI.mode === 'map') initMainMap(); else updateAssetList();
+  for (const button of document.querySelectorAll('[data-tool-nav]')) {
+    if (button.dataset.toolNav === (UI.toolFilter==='unreturned'?'unreturned':'all')) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  }
+  void loadToolReminders();
+}
 function refreshList() { UI.sel.clear(); const el=$('tool-filters');if(el)el.innerHTML=UI.cat==='자재'?materialFiltersHTML():toolFiltersHTML(); afterAssets(); }
 function filteredAssets() {
   const q = UI.q.trim().toLowerCase(), f = UI.filter;
@@ -1523,15 +1571,15 @@ function toolMissing(a){
     return {...k,qty:Math.max(0,k.qty-returned-recovered)};
   }).filter(k=>k.qty>0)})).filter(e=>e.items.length);
 }
-function toolMatches(a,k){return k==='all'||(k==='unreturned'?(toolState(a)==='out'||toolMissing(a).length>0):k==='overdue'?toolDays(a)<0:k==='missing'?toolMissing(a).length>0:k==='undated'?toolState(a)==='out'&&!a.tool.due:toolState(a)===k);}
+function toolMatches(a,k){return k==='all'||(k==='unreturned'?(toolState(a)==='out'||toolMissing(a).length>0):k==='stored'?(toolState(a)==='stored'&&!toolMissing(a).length):k==='overdue'?toolDays(a)<0:k==='missing'?toolMissing(a).length>0:k==='undated'?toolState(a)==='out'&&!a.tool.due:toolState(a)===k);}
 function setToolFilter(key){
-  if(!['all','out','unreturned'].includes(key))return;
+  if(!['all','out','unreturned','stored'].includes(key))return;
   UI.toolFilter=key;refreshList();
 }
 function toolFiltersHTML(){
   if(UI.cat!=='공기구')return '';
   const assets=DOC.assets.filter(a=>isTool(a)&&!a.out),count=k=>assets.filter(a=>toolMatches(a,k)).length;
-  const filters=[['all','전체'],['out','반출 중'],['unreturned','미반납']];
+  const filters=[['all','전체'],['out','반출 중'],['unreturned','미반납'],...(UI.toolFilter==='stored'?[['stored','창고 보관']]:[])];
   return `<div class="tool-filters tool-filters-simple">${filters.map(([k,t])=>`<button class="chip ${UI.toolFilter===k?'on':''}" onclick="setToolFilter('${k}')" aria-pressed="${UI.toolFilter===k}">${t} ${count(k)}</button>`).join('')}</div>${UI.toolFilter==='unreturned'&&UI.mode==='list'?'<section id="tool-reminders" aria-label="작업자별 미반납 문자"></section>':''}`;
 }
 function toolReminderLabel(last) {
@@ -1572,7 +1620,7 @@ async function loadToolReminders() {
 function toolSummary(a){
   if(!isTool(a)||a.out)return '';
   const t=a.tool||{},d=toolDays(a),state=toolState(a),missing=toolMissing(a);
-  return `<div class="tool-line">${d<0?`<span class="tool-alert">반납 ${-d}일 지연</span>`:esc(TOOL_LABEL[state]||'상태 미확인')}${state==='out'?`<div>${esc(t.borrower)} · ${esc(t.place)}${d<0?'':` · ${Number.isFinite(d)?'반납 '+ddText(d):'반납일 미정'}`}</div>`:state==='stored'?' · '+esc(t.place):''}${missing.length?`<div class="tool-missing">구성품 미반납 · 대출 불가 · ${esc(missing.map(m=>kitText(m.items)).join(' / '))}</div>`:''}</div>`;
+  return `<div class="tool-line">${d<0?`<span class="tool-alert">반납 ${-d}일 지연</span>`:esc(TOOL_LABEL[state]||'상태 미확인')}${state==='out'?`<div>${esc(t.borrower)} · ${esc(t.place)}${t.at?' · '+esc(fmtAt(t.at)):''}${d<0?'':` · ${Number.isFinite(d)?'반납 '+ddText(d):'반납일 미정'}`}</div>`:state==='stored'?' · '+esc(t.place):''}${missing.length?`<div class="tool-missing">구성품 미반납 · 대출 불가 · ${esc(missing.map(m=>kitText(m.items)).join(' / '))}</div>`:''}</div>`;
 }
 function toolHistoryRows(a){
   const history=a.toolHistory||[];
