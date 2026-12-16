@@ -6,7 +6,7 @@
 (function () { var NEW = 'https://aurora-asset-manager.sskim4912.workers.dev/'; if (NEW && location.hostname === 'sskim4912.github.io') location.replace(NEW + location.search + location.hash); })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#312e81">
-<link rel="stylesheet" href="/tool-ui.css?v=4">
+<link rel="stylesheet" href="/tool-ui.css?v=5">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -1390,7 +1390,10 @@ function renderToolDashboard(toolbar) {
   <div class="tool-workspace">
     <div id="tool-sms-view" hidden></div>
     <div id="tool-inventory-view">
-    <header class="tool-heading"><h1 id="tool-dashboard-title" tabindex="-1">공구 현황</h1><span class="tool-badge">자동 미반납 알림 · 16시 / 다음 날 09시</span></header>
+    <header class="tool-heading"><h1 id="tool-dashboard-title" tabindex="-1">${UI.toolFilter==='unreturned'?'미반납 현황':'공구 현황'}</h1><span class="tool-badge">자동 미반납 알림 · 16시 / 다음 날 09시</span></header>
+    <details id="tool-overview-disclosure" class="tool-disclosure" ${(lsGet(UI.toolFilter==='unreturned'?'aam_tool_unreturned_overview_closed':'aam_tool_overview_closed') ?? (UI.toolFilter==='unreturned'))?'':'open'}
+      ontoggle="lsSet(this.dataset.foldKey,!this.open)" data-fold-key="${UI.toolFilter==='unreturned'?'aam_tool_unreturned_overview_closed':'aam_tool_overview_closed'}">
+      <summary>공구 현황 요약·검색 <span class="tool-disclosure-state"></span></summary>
     <div class="tool-metrics">${metrics.map(([label,count,filter])=>`<button class="btn tool-panel" type="button" onclick="setToolFilter('${filter}')">${label}<strong>${count}개</strong></button>`).join('')}</div>
     <section class="tool-panel tool-search">
       <h2>공구 검색</h2>${toolbar}
@@ -1398,9 +1401,10 @@ function renderToolDashboard(toolbar) {
       <button class="btn" onclick="openScanner()">QR 스캔</button>
       <button class="btn" onclick="UI.mode=UI.mode==='map'?'list':'map';render()">${UI.mode==='map'?'목록 보기':'지도 보기'}</button></div>
     </section>
-    <section class="tool-panel">
-      <div class="tool-heading"><h2>공구 대여·반납 현황</h2><span id="asset-count"></span></div>
-      <div id="tool-filters">${toolFiltersHTML()}</div><div id="sel-bar"></div><div id="asset-list"></div>
+    </details>
+    <section class="tool-panel tool-list-panel">
+      <div class="tool-heading"><h2 id="tool-inventory-list-title">공구 대여·반납 현황</h2><span id="asset-count"></span></div>
+      <div id="tool-filters">${toolFiltersHTML()}</div><div id="sel-bar"></div><div id="asset-list" ${UI.mode==='list'?'class="tool-list-scroll" role="region" aria-labelledby="tool-inventory-list-title" tabindex="0"':''}></div>
     </section>
     </div>
   </div>
@@ -1423,6 +1427,15 @@ function showToolInventory(filter) {
   closeModal(); closeDrawer();
   $('tool-sms-view').hidden=true;
   $('tool-inventory-view').hidden=false;
+  if(UI.mode==='map' && filter==='unreturned') {
+    UI.mode='list';
+    UI.toolFilter=filter;
+    render();
+    return;
+  }
+  const overview=$('tool-overview-disclosure');
+  overview.dataset.foldKey=filter==='unreturned'?'aam_tool_unreturned_overview_closed':'aam_tool_overview_closed';
+  overview.open=!(lsGet(overview.dataset.foldKey) ?? (filter==='unreturned'));
   setToolFilter(filter);
 }
 async function openToolSmsHistory() {
@@ -1448,17 +1461,17 @@ async function openToolSmsHistory() {
     }))).concat(reminders).sort((a,b)=>(b.sortAt||b.at||'').localeCompare(a.sortAt||a.at||''));
     const headings=['발송 일시','작업자','수신 대상','대상 공구','발송 구분','결과','내용'];
     panel.innerHTML=`<header class="tool-heading"><h1>문자 발송 기록</h1><span class="tool-badge ${smsReady?'ready':''}">${smsReady?'문자 발송 설정 등록됨':'문자 발송 설정 확인 필요'}</span></header>
-      <section class="tool-panel"><h2>미반납 자동 독촉</h2><p>당일 16:00 · 다음 날 09:00 자동 알림</p><p class="tool-note">같은 작업자에게 5분 이내 수동 요청이 반복되면 한 번만 처리합니다.</p></section>
-      <section class="tool-panel"><h2>작업자별 미반납 공구</h2><div data-tool-reminders></div></section>
-      <section class="tool-panel"><h2>최근 자동·수동 문자 기록 <span class="tool-badge">${logs.length}건</span></h2>
+      <details class="tool-disclosure tool-panel" ${lsGet('aam_sms_policy_open')?'open':''} ontoggle="lsSet('aam_sms_policy_open',this.open)"><summary>미반납 자동 독촉 <span class="tool-disclosure-state"></span></summary><p>당일 16:00 · 다음 날 09:00 자동 알림</p><p class="tool-note">같은 작업자에게 5분 이내 수동 요청이 반복되면 한 번만 처리합니다.</p></details>
+      <details class="tool-disclosure tool-panel" ${lsGet('aam_sms_reminders_closed')?'':'open'} ontoggle="lsSet('aam_sms_reminders_closed',!this.open)"><summary>작업자별 미반납 공구 <span class="tool-disclosure-state"></span></summary><div data-tool-reminders class="tool-list-scroll tool-reminder-scroll" role="region" aria-label="작업자별 미반납 공구" tabindex="0"></div></details>
+      <section class="tool-panel tool-list-panel"><h2 id="tool-sms-list-title">최근 자동·수동 문자 기록 <span class="tool-badge">${logs.length}건</span></h2>
       <p class="tool-note">발송 접수는 솔라피 접수 결과입니다. 휴대전화 수신 여부는 이 표에 표시되지 않습니다.</p>
-      <table class="tool-table tool-sms-table"><thead><tr>${headings.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead>
+      <div class="tool-list-scroll" role="region" aria-labelledby="tool-sms-list-title" tabindex="0"><table class="tool-table tool-sms-table"><thead><tr>${headings.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead>
       <tbody>${logs.map(r=>{
         const cells=[esc(r.at?fmtAt(r.at):'—'),esc(r.name||'—'),esc(r.recipient||'—'),esc(r.items?.join(', ')||'—'),esc(r.kind||'—'),
           `<span class="tool-badge ${r.state==='발송 접수'?'ready':r.state==='발송 실패'?'alert':''}">${esc(r.state||'—')}</span>`,
           r.message?`<details><summary>보기</summary><p class="tool-message-text">${esc(r.message)}</p></details>`:'—'];
         return `<tr>${cells.map((cell,i)=>`<td data-label="${headings[i]}">${cell}</td>`).join('')}</tr>`;
-      }).join('')||'<tr><td colspan="7">발송 기록이 없습니다.</td></tr>'}</tbody></table></section>`;
+      }).join('')||'<tr><td colspan="7">발송 기록이 없습니다.</td></tr>'}</tbody></table></div></section>`;
     void loadToolReminders(panel.querySelector('[data-tool-reminders]'));
   } catch(e) {
     if(panel.isConnected && !panel.hidden) panel.innerHTML=`<header class="tool-heading"><h1>문자 발송 기록</h1></header><p role="alert">${esc(e.message)}</p><button class="btn" onclick="openToolSmsHistory()">다시 불러오기</button>`;
@@ -1620,13 +1633,16 @@ function toolMissing(a){
 function toolMatches(a,k){return k==='all'||(k==='unreturned'?(toolState(a)==='out'||toolMissing(a).length>0):k==='stored'?(toolState(a)==='stored'&&!toolMissing(a).length):k==='overdue'?toolDays(a)<0:k==='missing'?toolMissing(a).length>0:k==='undated'?toolState(a)==='out'&&!a.tool.due:toolState(a)===k);}
 function setToolFilter(key){
   if(!['all','out','unreturned','stored'].includes(key))return;
-  UI.toolFilter=key;refreshList();
+  UI.toolFilter=key;
+  const title=$('tool-dashboard-title');
+  if(title)title.textContent=key==='unreturned'?'미반납 현황':'공구 현황';
+  refreshList();
 }
 function toolFiltersHTML(){
   if(UI.cat!=='공기구')return '';
   const assets=DOC.assets.filter(a=>isTool(a)&&!a.out),count=k=>assets.filter(a=>toolMatches(a,k)).length;
   const filters=[['all','전체'],['out','반출 중'],['unreturned','미반납'],...(UI.toolFilter==='stored'?[['stored','창고 보관']]:[])];
-  return `<div class="tool-filters tool-filters-simple">${filters.map(([k,t])=>`<button class="chip ${UI.toolFilter===k?'on':''}" onclick="setToolFilter('${k}')" aria-pressed="${UI.toolFilter===k}">${t} ${count(k)}</button>`).join('')}</div>${UI.toolFilter==='unreturned'&&UI.mode==='list'?'<section id="tool-reminders" aria-label="작업자별 미반납 문자"></section>':''}`;
+  return `<div class="tool-filters tool-filters-simple">${filters.map(([k,t])=>`<button class="chip ${UI.toolFilter===k?'on':''}" onclick="setToolFilter('${k}')" aria-pressed="${UI.toolFilter===k}">${t} ${count(k)}</button>`).join('')}</div>${UI.toolFilter==='unreturned'&&UI.mode==='list'?`<details class="tool-disclosure" ${lsGet('aam_tool_reminders_closed')?'':'open'} ontoggle="lsSet('aam_tool_reminders_closed',!this.open)"><summary>작업자별 미반납 문자 <span class="tool-disclosure-state"></span></summary><div id="tool-reminders" class="tool-list-scroll tool-reminder-scroll" role="region" aria-label="작업자별 미반납 문자" tabindex="0"></div></details>`:''}`;
 }
 function toolReminderLabel(last) {
   return last ? fmtAt(last.at)+' · '+last.state : '발송 기록 없음';

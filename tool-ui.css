@@ -172,3 +172,26 @@
 .tool-picked{list-style:none;margin:12px 0;padding:0}
 .tool-picked li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 8px;border-bottom:1px solid var(--tool-line)}
 .tool-picked li.latest{background:#e9f3ff}
+.tool-disclosure>summary{cursor:pointer;color:var(--tool-ink);font-weight:700;padding:5px 0}
+.tool-disclosure>summary .tool-disclosure-state{float:right;color:var(--tool-muted);font-size:12px;font-weight:600}
+.tool-disclosure>summary .tool-disclosure-state::after{content:"펼치기"}
+.tool-disclosure[open]>summary .tool-disclosure-state::after{content:"접기"}
+.tool-disclosure[open]>summary{margin-bottom:8px}
+.tool-dashboard #tool-inventory-view>.tool-disclosure{margin-bottom:12px}
+.tool-list-scroll{min-width:0;min-height:0;max-height:65dvh;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.tool-list-scroll:focus-visible{outline:2px solid #6b97ec;outline-offset:2px}
+.tool-list-scroll.tool-reminder-scroll{max-height:clamp(105px,18dvh,180px)}
+.tool-list-scroll .tbl-wrap{overflow:visible}
+.tool-list-scroll .tbl thead th,.tool-list-scroll .tool-table thead th{position:sticky;top:0;z-index:2;background:#f5f7fa;box-shadow:0 1px 0 var(--tool-line)}
+.tool-picked{max-height:min(28dvh,230px);overflow:auto;overscroll-behavior:contain}
+#worker-filters{margin-bottom:8px}
+.tool-page .tool-heading .tool-fold-btn{min-height:34px}
+@media(min-width:921px) and (min-height:720px){
+  #app.tool-only #view:not(.map-mode) .tool-dashboard,.tool-page>.tool-shell{height:100dvh;min-height:0;overflow:hidden}
+  .tool-shell>.tool-workspace,#app.tool-only .tool-dashboard>.tool-workspace{height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:20px}
+  #app.tool-only #view:not(.map-mode) .tool-dashboard>.tool-workspace,.tool-page .tool-workspace:not(.tool-kiosk),#tool-inventory-view,#tool-sms-view{display:flex;flex-direction:column}
+  #tool-inventory-view,#tool-sms-view,.tool-shell .tool-list-panel{flex:1;min-height:0}
+  .tool-shell .tool-list-panel{display:flex;flex-direction:column}
+  .tool-shell .tool-list-panel>.tool-list-scroll{flex:1;min-height:120px;max-height:none}
+  .tool-shell .tool-list-panel>:not(.tool-list-scroll),#tool-inventory-view>:not(.tool-list-panel),#tool-sms-view>:not(.tool-list-panel),.tool-shell .tool-workspace>:not(.tool-list-panel):not(#tool-inventory-view):not(#tool-sms-view){flex-shrink:0}
+}

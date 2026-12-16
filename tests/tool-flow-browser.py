@@ -79,6 +79,11 @@ with sync_playwright() as pw:
     expect(page.locator("#asset-count")).to_have_text("2건")
     page.get_by_role("button",name="미반납 현황",exact=True).click()
     expect(page.locator("#tool-reminders")).to_have_text("미반납 내역이 없습니다.")
+    expect(page.locator("#tool-overview-disclosure")).not_to_have_attribute("open","")
+    page.locator("#tool-reminders").locator("..").locator("summary").click()
+    expect(page.locator("#tool-reminders")).to_be_hidden()
+    page.locator("#tool-reminders").locator("..").locator("summary").click()
+    expect(page.locator("#tool-reminders")).to_be_visible()
     page.get_by_role("button",name="문자 발송 기록").click()
     expect(page.get_by_role("heading",name="문자 발송 기록",exact=True)).to_be_visible()
     expect(page.locator("#tool-inventory-view")).to_be_hidden()
@@ -90,11 +95,48 @@ with sync_playwright() as pw:
     page.reload()
     expect(page.get_by_role("cell",name="공구 1",exact=True)).to_have_count(2)
     expect(page.get_by_role("cell",name="발송 접수",exact=True)).to_be_visible()
+    policy = page.locator("#tool-sms-view summary").filter(has_text="미반납 자동 독촉")
+    expect(page.get_by_text("당일 16:00 · 다음 날 09:00 자동 알림")).to_be_hidden()
+    policy.click()
+    expect(page.get_by_text("당일 16:00 · 다음 날 09:00 자동 알림")).to_be_visible()
+    policy.click()
+    expect(page.get_by_text("당일 16:00 · 다음 날 09:00 자동 알림")).to_be_hidden()
+    sms_rows.extend({**sms_rows[0],"name":f"작업자 {i}"} for i in range(18))
+    page.reload()
+    sms_scroll = page.locator("#tool-sms-view .tool-list-panel .tool-list-scroll")
+    sms_header = sms_scroll.get_by_role("columnheader",name="발송 일시")
+    expect(sms_header).to_be_visible()
+    sms_header_top = sms_header.bounding_box()["y"]
+    sms_scroll.evaluate("el => el.scrollTop = 300")
+    assert sms_scroll.evaluate("el => el.scrollTop") > 0
+    assert abs(sms_header.bounding_box()["y"]-sms_header_top) < 2
     expect(page.locator("#tool-inventory-view")).to_be_hidden()
     expect(page.locator(".hdr")).to_be_hidden()
     expect(page.get_by_role("navigation",name="공구 관리")).to_be_visible()
     page.get_by_role("button",name="공구 현황",exact=True).click()
     expect(page.locator("#tool-sms-view")).to_be_hidden()
+    extra_assets = [dict(asset_data["assets"][0], id=f"AURORA-{i:03}",item=f"공구 {i}")
+                    for i in range(3,43)]
+    asset_data["assets"].extend(extra_assets)
+    page.reload()
+    expect(page.locator("#asset-count")).to_have_text("42건")
+    overview = page.locator("#tool-overview-disclosure")
+    overview.locator("summary").click()
+    expect(page.get_by_role("heading",name="공구 검색")).to_be_hidden()
+    expect(page.locator("#asset-count")).to_be_visible()
+    scroll_box = page.locator("#asset-list")
+    header = scroll_box.locator("thead th").first
+    nav = page.get_by_role("navigation",name="공구 관리")
+    header_top, nav_top = header.bounding_box()["y"], nav.bounding_box()["y"]
+    scroll_box.evaluate("el => el.scrollTop = 420")
+    assert scroll_box.evaluate("el => el.scrollTop") > 0
+    assert abs(header.bounding_box()["y"]-header_top) < 2
+    assert abs(nav.bounding_box()["y"]-nav_top) < 2
+    assert page.evaluate("window.scrollY") == 0
+    page.reload()
+    expect(page.get_by_role("heading",name="공구 검색")).to_be_hidden()
+    overview.locator("summary").click()
+    expect(page.get_by_role("heading",name="공구 검색")).to_be_visible()
     ctx.add_init_script("window.BarcodeDetector = class { async detect(){ return window.testQR ? [{rawValue:window.testQR}] : []; } };")
     page.set_viewport_size({"width":360,"height":760})
     def authenticate():

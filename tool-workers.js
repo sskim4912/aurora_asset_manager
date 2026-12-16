@@ -96,7 +96,10 @@ function showWorkers() {
       statusLine.textContent = '';
       editStatus.textContent = '';
       editStatus.hidden = false;
+      registrationWasExpanded = !form.hidden;
       editor.append(registration);
+      setFormExpanded(true);
+      formToggle.hidden = true;
       if (!editor.open) editor.showModal();
       form.elements.name.value = worker.name;
       phoneField.value = formatPhone(worker.phone);
@@ -134,9 +137,21 @@ async function loadWorkers() {
   byId('sms').classList.toggle('ready',result.smsReady);
   byId('sms').textContent = result.smsReady ? '문자 발송 설정이 등록되어 있습니다.' : '문자 발송에 필요한 솔라피 설정 또는 관리자 번호가 비어 있습니다.';
 }
+const formToggle = byId('toggle-worker-form');
+let registrationWasExpanded = true;
+function setFormExpanded(expanded) {
+  form.hidden = !expanded;
+  formToggle.setAttribute('aria-expanded',String(expanded));
+  formToggle.textContent = expanded ? '접기' : '펼치기';
+}
+formToggle.onclick = () => setFormExpanded(form.hidden);
 function resetForm() {
-  if (editor.open) editor.close();
+  if (editor.open) {
+    editor.close();
+    setFormExpanded(registrationWasExpanded);
+  }
   byId('registration-home').after(registration);
+  formToggle.hidden = false;
   editStatus.hidden = true;
   editStatus.textContent = '';
   form.reset();
