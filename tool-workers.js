@@ -7,6 +7,10 @@ const write = byId('write');
 let workers = [];
 let editing = '';
 let busy = false;
+let issuingId = '';
+let nfcOperation;
+const cardStatus = byId('card-status');
+const canUseNfc = window.isSecureContext && 'NDEFReader' in window;
 
 async function request(operation) {
   const options = operation
@@ -42,7 +46,12 @@ function showWorkers() {
       form.elements.name.focus();
     }));
     row.append(action(worker.active ? '재발급' : '카드 발급', () => {
-      if (worker.active && !confirm('재발급하면 기존 카드는 즉시 정지됩니다. 재발급할까요?')) return;
+      if (issuingId) {
+        cardStatus.textContent = '진행 중인 카드 발급을 완료하거나 닫아 주세요.';
+        issued.scrollIntoView({block:'nearest'});
+        return;
+      }
+      if (worker.active && !confirm('새 카드 확인을 마치면 기존 카드가 정지됩니다. 재발급할까요?')) return;
       void save({action:'issue', id:worker.id});
     }));
     if (worker.active) row.append(action('카드 정지', () => {
@@ -66,21 +75,32 @@ function resetForm() {
   byId('form-heading').textContent = '작업자 등록';
 }
 async function save(operation) {
-  if (busy) return;
+  if (busy || (nfcOperation && operation.action !== 'confirm')) return;
   busy = true;
   statusLine.textContent = '저장 중…';
   try {
     const result = await request(operation);
     if (result.cardUrl) {
+      issuingId = operation.id;
+      byId('card-worker').textContent = workers.find(worker => worker.id === issuingId)?.name || '';
+      cardStatus.textContent = '';
+      byId('read-url').value = '';
       byId('card-url').value = result.cardUrl;
       issued.hidden = false;
       byId('card-url').focus();
     }
     if (operation.action === 'save') resetForm();
-    statusLine.textContent = operation.action === 'save' ? '작업자를 저장했습니다. 목록에서 카드 발급을 누르세요.' : '카드 상태를 저장했습니다.';
+    if (operation.action === 'confirm') {
+      closeIssue();
+      statusLine.textContent = '카드 발급을 완료했습니다. 작업자 화면에서 사용할 수 있습니다.';
+    } else if (operation.action === 'issue') {
+      statusLine.textContent = '';
+    } else {
+      statusLine.textContent = operation.action === 'save' ? '작업자를 저장했습니다. 목록에서 카드 발급을 누르세요.' : '카드 상태를 저장했습니다.';
+    }
     await loadWorkers();
   } catch (error) {
-    statusLine.textContent = error.message;
+    (operation.action === 'confirm' && issuingId ? cardStatus : statusLine).textContent = error.message;
   } finally {
     busy = false;
   }
@@ -94,27 +114,83 @@ byId('filter').oninput = showWorkers;
 byId('copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText(byId('card-url').value);
-    statusLine.textContent = '카드 주소를 복사했습니다.';
+    cardStatus.textContent = '카드 주소를 복사했습니다.';
   } catch {
     byId('card-url').select();
-    statusLine.textContent = '선택된 주소를 직접 복사해 주세요.';
+    cardStatus.textContent = '선택된 주소를 직접 복사해 주세요.';
   }
 };
-byId('hide').onclick = () => {
+function closeIssue() {
+  nfcOperation?.abort();
+  issuingId = '';
   byId('card-url').value = '';
+  byId('read-url').value = '';
   issued.hidden = true;
+}
+byId('hide').onclick = () => {
+  if (!busy && confirm('발급 화면을 닫으면 다시 발급을 시작해야 합니다. 닫을까요?')) closeIssue();
 };
-write.hidden = !window.NDEFReader;
-write.onclick = async () => {
-  write.disabled = true;
-  try {
-    statusLine.textContent = '빈 NFC 카드를 대주세요.';
-    await new NDEFReader().write({records:[{recordType:'url', data:byId('card-url').value}]}, {overwrite:false});
-    statusLine.textContent = '기록했습니다. 키오스크에서 작업자 이름을 확인해 주세요.';
-  } catch {
-    statusLine.textContent = '카드를 쓰지 못했습니다. 빈 카드인지 확인하고 다시 시도하세요.';
-  } finally {
-    write.disabled = false;
+
+function confirmRead(value) {
+  if (value.trim() !== byId('card-url').value) {
+    cardStatus.textContent = '이 작업자에게 발급 중인 주소와 다릅니다. 방금 기록한 카드를 다시 읽어 주세요.';
+    return;
   }
+  const card = new URLSearchParams(new URL(value.trim()).hash.slice(1)).get('card');
+  void save({action:'confirm', id:issuingId, card});
+}
+byId('read-form').onsubmit = event => {
+  event.preventDefault();
+  if (!nfcOperation) confirmRead(byId('read-url').value);
 };
+
+const read = byId('read');
+write.hidden = read.hidden = !canUseNfc;
+if (canUseNfc) {
+  byId('write-help').textContent = '쓰기 버튼을 누르고 휴대폰에 빈 카드를 대세요. 이미 기록된 링크는 덮어쓰지 않습니다.';
+  byId('read-help').textContent = '카드를 잠시 떼었다가 다시 읽기 버튼을 누르고 같은 카드를 대세요.';
+  byId('read-form').hidden = true;
+}
+async function useNfc(mode) {
+  if (busy || nfcOperation || !issuingId) return;
+  const controller = new AbortController();
+  const {signal} = controller;
+  nfcOperation = controller;
+  write.disabled = read.disabled = true;
+  const timeout = setTimeout(() => controller.abort(), 25000);
+  try {
+    const reader = new NDEFReader();
+    if (mode === 'write') {
+      cardStatus.textContent = '쓰기 준비 완료. 빈 NFC 카드를 휴대폰에 대주세요.';
+      await reader.write({records:[{recordType:'url', data:byId('card-url').value}]}, {overwrite:false, signal});
+      cardStatus.textContent = '기록했습니다. 카드를 떼었다가 다시 읽어 주세요.';
+    } else {
+      cardStatus.textContent = '읽기 준비 완료. 방금 기록한 카드를 대주세요.';
+      const value = await new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), {once:true});
+        reader.onreadingerror = () => reject(new Error('카드 읽기 오류'));
+        reader.onreading = event => {
+          const record = event.message.records.find(item => item.recordType === 'url');
+          resolve(record?.data ? new TextDecoder().decode(record.data) : '');
+        };
+        reader.scan({signal}).catch(reject);
+      });
+      if (!signal.aborted) confirmRead(value);
+    }
+  } catch (error) {
+    if (!issuingId) return;
+    cardStatus.textContent = error.name === 'NotAllowedError'
+      ? 'Chrome의 NFC 권한과 기기의 NFC 설정을 확인해 주세요.'
+      : signal.aborted ? '카드 인식 시간이 지났습니다. 다시 시도해 주세요.'
+      : mode === 'write' ? '기록할 수 없습니다. 잠겨 있거나 이미 기록된 카드라면 쓰기 가능한 빈 NDEF 카드로 다시 시도해 주세요.'
+      : '카드에 기록된 주소를 읽을 수 없습니다. 다시 시도해 주세요.';
+  } finally {
+    clearTimeout(timeout);
+    controller.abort();
+    nfcOperation = undefined;
+    write.disabled = read.disabled = false;
+  }
+}
+write.onclick = () => void useNfc('write');
+read.onclick = () => void useNfc('read');
 loadWorkers().catch(error => { statusLine.textContent = error.message; });

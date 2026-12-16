@@ -183,7 +183,7 @@ async function manageToolWorkers(request, env) {
   const operation = await request.json();
   const existing = merged.get(operation.id);
   if (operation.id && !existing) fail(404, '작업자를 찾을 수 없습니다');
-  if (!['save','issue','revoke'].includes(operation.action)) fail(400, '작업을 확인해 주세요');
+  if (!['save','issue','confirm','revoke'].includes(operation.action)) fail(400, '작업을 확인해 주세요');
   if (!existing && operation.action !== 'save') fail(400, '작업자를 먼저 등록해 주세요');
   const worker = existing ? { ...existing } : { id: crypto.randomUUID(), cardHash: null };
   let cardUrl;
@@ -194,10 +194,20 @@ async function manageToolWorkers(request, env) {
     if ([...merged.values()].some(other => other.id !== worker.id && other.phone === worker.phone)) fail(409, '이 휴대전화 번호로 이미 등록된 작업자가 있습니다');
   } else if (operation.action === 'issue') {
     const token = [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2,'0')).join('');
-    worker.cardHash = await hashToolCard(token);
+    worker.pendingCard = { hash: await hashToolCard(token), expires: Date.now() + 30 * 60 * 1000 };
     cardUrl = new URL('/tool-kiosk#card=' + token, request.url).href;
+  } else if (operation.action === 'confirm') {
+    if (typeof operation.card !== 'string' || !toolTokenPattern.test(operation.card)) fail(400, '카드에서 읽은 주소를 확인해 주세요');
+    const hash = await hashToolCard(operation.card);
+    if (worker.cardHash === hash) return json({ id:worker.id });
+    if (worker.pendingCard?.hash !== hash || worker.pendingCard.expires <= Date.now()) {
+      fail(409, '발급 중인 카드와 일치하지 않거나 시간이 지났습니다. 카드를 다시 확인해 주세요');
+    }
+    worker.cardHash = hash;
+    delete worker.pendingCard;
   } else {
     worker.cardHash = null;
+    delete worker.pendingCard;
   }
   const next = [...workers.filter(other => other.id !== worker.id), worker];
   await checked(await gcs(env, '/o?uploadType=media&name=' + encodeURIComponent('tool-private/workers.json') + '&ifGenerationMatch=' + generation,
@@ -216,7 +226,56 @@ function kioskTools(doc, person, kind) {
     return [{id:a.id, name:[a.item,a.model].filter(Boolean).join(' · '), kit:kind === 'return' ? (loan.kit || []).filter(k => k.qty > 0) : a.toolKit || [], status:a.status, stamp:a.tool?.eventId, loanId:loan?.id}];
   });
 }
+async function toolReminderGroups(doc) {
+  const groups = new Map();
+  for (const asset of doc.assets.filter(a => a.category === '공기구' && !a.out)) {
+    for (const loan of asset.toolHistory || []) {
+      if (loan.kind !== 'out' || loan.cancelled) continue;
+      const parts = loan.returned ? toolMissingParts(loan) : [];
+      if (loan.returned ? !parts.length : toolLoan(asset)?.id !== loan.id) continue;
+      const phone = toolPhone(loan.phone) ? loan.phone : '';
+      const key = phone || loan.workerId || loan.id;
+      const group = groups.get(key) || {name:loan.borrower, phone, items:[]};
+      group.items.push(asset.id + (parts.length ? ' · ' + parts.map(p => p.name+' '+p.qty+'개').join(', ') : ''));
+      groups.set(key, group);
+    }
+  }
+  return Promise.all([...groups].map(async ([key,group]) => ({...group, id:await hashToolCard(key)})));
+}
+const manualReminderCooldown = 5 * 60 * 1000;
+async function manualReminderStatus(env, key) {
+  const r = await gcs(env,'/o/'+encodeURIComponent('tool-sms/'+key+'.json')+'?alt=media');
+  if (r.status === 404) return null;
+  const status = await (await checked(r)).json();
+  return {...status, generation:r.headers.get('x-goog-generation')};
+}
+async function manualToolReminder(request, env) {
+  if (!await authed(request,env)) fail(401,'Aurora에 다시 로그인해 주세요');
+  const {doc} = await currentToolDoc(env);
+  const groups = await toolReminderGroups(doc);
+  const ready = Boolean(env.SOLAPI_API_KEY && env.SOLAPI_API_SECRET && toolPhone(env.SOLAPI_FROM));
+  if (request.method === 'GET') {
+    return json({groups:await Promise.all(groups.map(async ({id,name,phone,items}) => ({
+      id,name,items,enabled:ready && !!phone,
+      last:phone ? await manualReminderStatus(env,'manual-'+id) : null
+    })))});
+  }
+  if (request.method !== 'POST') fail(405,'지원하지 않는 요청이에요');
+  const {id} = await request.json();
+  const group = groups.find(g => g.id === id);
+  if (!group) fail(404,'현재 미반납 내역이 없습니다');
+  if (!group.phone) fail(400,'반출 기록에 연락처가 없습니다');
+  if (!ready) fail(503,'문자 발송 설정을 확인해 주세요');
+  const key = 'manual-'+id;
+  const last = await manualReminderStatus(env,key);
+  if (last && Date.now()-Date.parse(last.at) < manualReminderCooldown) return json({last});
+  if (last && !last.generation) fail(503,'이전 발송 상태를 확인할 수 없습니다. 잠시 뒤 다시 시도해 주세요');
+  const text = '[Aurora] '+group.name+' 미반납 '+group.items.join(', ').slice(0,230)+' · 공구실에 반납해 주세요.';
+  await sendToolSms(env,key,group.phone,text,last?.generation || '0');
+  return json({last:await manualReminderStatus(env,key)});
+}
 async function kioskRoute(request, env, ctx, path) {
+  if (path === '/api/tools/manual-reminder') return manualToolReminder(request,env);
   if (path === '/api/tools/workers') return manageToolWorkers(request, env);
   if (path === '/api/tools/card' && request.method === 'POST') {
     const { card } = await request.json();
@@ -228,9 +287,7 @@ async function kioskRoute(request, env, ctx, path) {
     return json({name:person.name,role:person.role},200,{'Set-Cookie':'__Host-aurora-tools='+value+'.'+signature+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=900'});
   }
   if (request.method==='GET' && ['/api/tools/admin','/api/tools/admin-sms'].includes(path)) {
-    const value=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)__Host-aurora-tools=(tool-admin\.\d+\.[a-f0-9-]+)\.([a-z0-9_-]+)(?:;|$)/i);
-    if (!value || Number(value[1].split('.')[1])<=Date.now() || !await authed(request,env)
-      || !await crypto.subtle.verify('HMAC',await sessionKey(env),Uint8Array.from(atob(value[2].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),enc.encode(value[1]))) fail(401,'관리자 카드와 Aurora 로그인이 필요합니다');
+    if (!await authed(request,env)) fail(401,'Aurora에 다시 로그인해 주세요');
     if(path.endsWith('/admin'))return json({ok:true});
     const {doc}=await currentToolDoc(env);
     const recent=Object.values(doc.toolTransactions||{}).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,15);
@@ -329,11 +386,11 @@ async function toolSmsStates(env,id) {
     return r.ok ? (await r.json()).state : '발송 대기';
   }));
 }
-async function sendToolSms(env,key,to,message) {
+async function sendToolSms(env,key,to,message,previousGeneration='0') {
   if (!env.SOLAPI_API_KEY || !env.SOLAPI_API_SECRET || !toolPhone(env.SOLAPI_FROM) || !toolPhone(to)) return;
   const name=encodeURIComponent('tool-sms/'+key+'.json');
   const write=(state,generation)=>gcs(env,'/o?uploadType=media&name='+name+'&ifGenerationMatch='+generation,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state,at:new Date().toISOString()})},true);
-  const claim=await write('발송 중',0);
+  const claim=await write('발송 중',previousGeneration);
   if (claim.status===412) return;
   const {generation}=await (await checked(claim)).json();
   const date=new Date().toISOString(),salt=crypto.randomUUID();
@@ -343,6 +400,8 @@ async function sendToolSms(env,key,to,message) {
   try {
     const result=await fetch('https://api.solapi.com/messages/v4/send',{method:'POST',headers:{Authorization:'HMAC-SHA256 apiKey='+env.SOLAPI_API_KEY+', date='+date+', salt='+salt+', signature='+signature,'Content-Type':'application/json'},body:JSON.stringify({message:{to,from:env.SOLAPI_FROM,text:message}}),signal:AbortSignal.timeout(8000)});
     state=result.ok?'발송 접수':'발송 실패';
+  } catch {
+    // A timeout can occur after the provider has accepted the message.
   } finally { await checked(await write(state,generation)); }
 }
 async function sendToolTransaction(env,t) {

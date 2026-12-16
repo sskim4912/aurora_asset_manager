@@ -54,7 +54,7 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
       files.set(name,opts.body);return Response.json({});
     }
     const file=files.get(decodeURIComponent(u.pathname.split('/o/').at(-1)));
-    return file?new Response(file):new Response('',{status:404});
+    return file?new Response(file,{headers:{'x-goog-generation':'1'}}):new Response('',{status:404});
   };
   const call=(path,token,options={})=>worker.fetch(new Request('https://aurora.test/api/tools/'+path,{
     ...options,headers:{Origin:'https://aurora.test',Authorization:'Bearer '+token,...options.headers}
@@ -108,19 +108,34 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
       assert.equal(url.pathname,'/tool-kiosk');
       return new URLSearchParams(url.hash.slice(1)).get('card');
     };
+    const confirmCard = (id, card) => manage({action:'confirm',id,card});
     const first = await issueCard(id);
+    assert.equal((await call('list',first)).status,401);
+    assert.equal((await confirmCard(id, 'a'.repeat(64))).status,409);
+    assert.equal((await confirmCard(id, first)).status,200);
+    assert.equal((await confirmCard(id, first)).status,200);
     assert.equal((await call('list',first)).status,200);
     assert.ok(!JSON.stringify(roster).includes(first));
     const replacement = await issueCard(id);
+    assert.equal((await call('list',first)).status,200);
+    assert.equal((await call('list',replacement)).status,401);
+    assert.equal((await confirmCard(id, replacement)).status,200);
     assert.equal((await call('list',first)).status,401);
     assert.equal((await call('list',replacement)).status,200);
     assert.equal((await manage({action:'revoke',id})).status,200);
     assert.equal((await call('list',replacement)).status,401);
     const legacyReplacement = await issueCard('worker-1');
+    assert.equal((await call('list',other)).status,200);
+    assert.equal((await confirmCard('worker-1', legacyReplacement)).status,200);
     assert.equal((await call('list',other)).status,401);
     assert.equal((await call('list',legacyReplacement)).status,200);
     assert.equal((await manage({action:'revoke',id:'worker-1'})).status,200);
     assert.equal((await call('list',other)).status,401);
+    const expired = await issueCard(id);
+    roster.find(worker => worker.id === id).pendingCard.expires = Date.now() - 1;
+    assert.equal((await confirmCard(id, expired)).status,409);
+    assert.equal((await call('list',expired)).status,401);
+    const smsSecret=env.SOLAPI_API_SECRET;
     delete env.SOLAPI_API_SECRET;
     assert.equal((await (await manage()).json()).smsReady,false);
     stored.assets.push(...[31,32,33].map(i=>({id:'AURORA-0'+i,category:'공기구',item:'공구 '+i,status:'상',tool:{state:'stored',eventId:'batch'}})));
@@ -141,6 +156,27 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
     const returns=loans.map(a=>({id:a.id,stamp:a.stamp,counts:[],status:'상'}));
     assert.equal((await batch('return',crypto.randomUUID(),returns.slice(0,1))).status,200);
     assert.equal((await (await call('list',card)).json()).return.length,2);
+    const reminder = operation => call('manual-reminder','',{
+      headers:{Cookie:'__Host-aurora='+session+'.'+signature},
+      ...(operation?{method:'POST',body:JSON.stringify(operation)}:{})
+    });
+    assert.equal((await call('manual-reminder',card)).status,401);
+    const {groups} = await (await reminder()).json();
+    const group = groups.find(item=>item.items.includes('AURORA-032'));
+    assert.ok(group.items.includes('AURORA-033'));
+    assert.ok(!group.items.includes('AURORA-031'));
+    assert.equal(group.enabled,false);
+    assert.equal((await reminder({id:group.id})).status,503);
+    env.SOLAPI_API_SECRET=smsSecret;
+    const beforeReminder=smsCount;
+    const requests=await Promise.all([reminder({id:group.id}),reminder({id:group.id})]);
+    assert.deepEqual(requests.map(r=>r.status),[200,200]);
+    assert.equal(smsCount,beforeReminder+1);
+    const retried=await reminder({id:group.id});
+    assert.equal((await retried.json()).last.state,'발송 접수');
+    assert.equal(smsCount,beforeReminder+1);
+    delete env.SOLAPI_API_SECRET;
+
     assert.equal((await batch('return',crypto.randomUUID(),returns.slice(1))).status,200);
     assert.equal((await (await call('list',card)).json()).return.length,0);
 
