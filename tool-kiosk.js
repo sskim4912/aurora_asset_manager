@@ -3,6 +3,7 @@ const statusLine = document.getElementById('status');
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 let card, person, tools, kind, stream, photo, transaction, cameraRun = 0, reader;
 const picks = new Map();
+let waitingForCard = false;
 const say = message => {
   if (!window.speechSynthesis) return;
   speechSynthesis.cancel();
@@ -36,6 +37,7 @@ function cardFromUrl(value) {
   }
 }
 async function authenticateCard(token) {
+  waitingForCard = false;
   content.innerHTML = '<h1>개인 카드를 확인하는 중입니다</h1>';
   notice('');
   try {
@@ -57,6 +59,7 @@ async function authenticateCard(token) {
   }
 }
 function home() {
+  waitingForCard = true;
   reader?.abort(); stopCamera(); card=person=tools=kind=photo=transaction=null; picks.clear(); notice('');
   content.innerHTML = '<h1>개인 NFC 카드를 대주세요</h1>' +
     (window.NDEFReader ? '<button id="read">NFC 읽기 시작</button>' : '') +
@@ -253,9 +256,22 @@ function confirmPhoto(){
   };
 }
 addEventListener('pagehide',()=>{reader?.abort();stopCamera();});
-const initialCard = cardFromUrl(location.href);
-if (new URLSearchParams(location.hash.slice(1)).has('card')) {
+function readCardLink() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (!params.has('card')) return;
+  const token = cardFromUrl(location.href);
   history.replaceState(history.state, '', location.pathname + location.search);
+  if (!waitingForCard) {
+    notice('현재 작업을 마치고 처음 화면에서 다시 카드를 대주세요.');
+    return;
+  }
+  if (!token) {
+    notice('카드 주소에 올바른 인증값이 없습니다. 관리자에게 카드 주소를 확인해 달라고 요청하세요.');
+    return;
+  }
+  reader?.abort();
+  void authenticateCard(token);
 }
-if (initialCard) void authenticateCard(initialCard);
-else home();
+addEventListener('hashchange', readCardLink);
+home();
+readCardLink();
