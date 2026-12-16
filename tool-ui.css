@@ -1,4 +1,8 @@
-:root{--tool-ink:#172235;--tool-muted:#526176;--tool-blue:#245bd8;--tool-bg:#f5f7fa;--tool-line:#dce2eb}
+:root{
+  --tool-ink:#172235;--tool-muted:#546176;--tool-blue:#2456c7;--tool-bg:#f3f5f9;--tool-line:#dce3ee;
+  --tool-nav-size:18px;--tool-page-title-size:22px;--tool-section-size:20px;
+  --tool-list-title-size:17px;--tool-label-size:14px;--tool-heading-weight:700;
+}
 .tool-page{margin:0;background:var(--tool-bg);color:var(--tool-ink);font:15px/1.5 system-ui,sans-serif}
 .tool-page *{box-sizing:border-box}
 .tool-page [hidden]{display:none!important}
@@ -134,15 +138,18 @@
 }
 .tool-page .tool-card-address{min-height:42px;margin-top:6px;overflow-wrap:anywhere}
 :root{--tool-font:system-ui,-apple-system,"Segoe UI","Noto Sans KR",sans-serif}
-.tool-page,#app.tool-only{font:14px/1.5 var(--tool-font)}
+.tool-page,#app.tool-only{font:var(--tool-label-size)/1.5 var(--tool-font)}
 #app.tool-only>#view{max-width:none;width:100%;padding:0}
-.tool-shell,#app.tool-only .tool-shell{grid-template-columns:216px minmax(0,1fr);min-height:100vh;gap:0}
+.tool-shell,#app.tool-only .tool-shell{grid-template-columns:228px minmax(0,1fr);min-height:100vh;gap:0}
 .tool-shell>.tool-nav,#app.tool-only .tool-nav{top:0;border-radius:0;border-width:0 1px 0 0;min-height:100dvh;padding:16px 12px;gap:4px}
-.tool-nav a,.tool-nav button{font:14px/20px var(--tool-font);min-height:40px}
+.tool-nav a,.tool-nav button{
+  font:var(--tool-heading-weight) var(--tool-nav-size)/1.3 var(--tool-font);
+  min-height:44px;padding:10px 12px;border-radius:8px;color:#34435c;
+}
 .tool-page .tool-workspace,#app.tool-only .tool-workspace{padding:24px clamp(16px,3vw,40px) 48px}
 .tool-shell .tool-workspace{width:100%;max-width:none;margin:0;align-self:start}
-.tool-shell .tool-heading h1{font:750 24px/1.3 var(--tool-font)}
-.tool-shell h2{font:750 18px/1.4 var(--tool-font)}
+.tool-shell .tool-heading h1{font:var(--tool-heading-weight) var(--tool-page-title-size)/1.3 var(--tool-font);letter-spacing:-.025em}
+.tool-shell h2{font:var(--tool-heading-weight) var(--tool-section-size)/1.4 var(--tool-font);letter-spacing:-.025em}
 .tool-shell .tool-badge,.tool-shell .tool-note{font-size:12px}
 .tool-flow-head{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px}
 .tool-steps{display:flex;flex:1;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0;counter-reset:tool-step}
@@ -194,4 +201,44 @@
   .tool-shell .tool-list-panel{display:flex;flex-direction:column}
   .tool-shell .tool-list-panel>.tool-list-scroll{flex:1;min-height:120px;max-height:none}
   .tool-shell .tool-list-panel>:not(.tool-list-scroll),#tool-inventory-view>:not(.tool-list-panel),#tool-sms-view>:not(.tool-list-panel),.tool-shell .tool-workspace>:not(.tool-list-panel):not(#tool-inventory-view):not(#tool-sms-view){flex-shrink:0}
+}
+
+/* Shared hierarchy for tool inventory, SMS, worker management and the kiosk. */
+#app.tool-only{background:var(--tool-bg)}
+.tool-shell>.tool-nav,#app.tool-only .tool-nav{padding:20px 14px}
+.tool-nav .tool-brand{display:flex;align-items:center;gap:9px;margin-bottom:14px;color:var(--tool-ink);white-space:nowrap;letter-spacing:-.045em}
+.tool-nav .tool-brand::before{content:"A";display:grid;place-items:center;flex:0 0 28px;height:28px;border-radius:8px;background:var(--tool-blue);color:#fff;font:750 16px/1 var(--tool-font);letter-spacing:0}
+.tool-nav [aria-current]{background:#eaf1ff;color:#153f9d;box-shadow:inset 3px 0 var(--tool-blue)}
+.tool-nav a:not(.tool-brand):hover,.tool-nav button:hover{color:#153f9d;background:#eef3fe}
+.tool-shell .tool-heading{gap:10px;margin-bottom:14px}
+.tool-shell .tool-workspace>.tool-heading,#tool-inventory-view>header,#tool-sms-view>header{padding-bottom:12px;border-bottom:1px solid var(--tool-line)}
+.tool-shell .tool-workspace section,.tool-shell .tool-panel{border-radius:10px;box-shadow:0 1px 2px #182a440b}
+.tool-shell .tool-list-panel h2{font-size:var(--tool-list-title-size)}
+.tool-shell .tool-list-panel .tool-heading{margin:0 0 8px}
+.tool-shell .tool-search h2{margin-bottom:8px}
+.tool-dashboard .tool-metrics{gap:12px;margin:0 0 12px}
+.tool-dashboard .tool-metrics button{padding:13px 16px;border-color:var(--tool-line);text-align:left}
+.tool-dashboard .tool-metrics button:hover{background:#f8faff;border-color:#a0b9eb}
+.tool-dashboard .tool-metric-label{display:block;font-size:15px;font-weight:650}
+.tool-dashboard .tool-metrics strong{margin-top:1px;color:var(--tool-ink);font-size:32px;font-weight:750;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.045em}
+.tool-dashboard .tool-metrics strong span{margin-left:3px;color:var(--tool-muted);font-size:14px;font-weight:650;letter-spacing:0}
+.tool-dashboard [data-metric=out] strong{color:var(--tool-blue)}
+.tool-dashboard [data-metric=unreturned] strong{color:#963a27}
+.tool-dashboard [data-metric=stored] strong{color:#226347}
+.tool-dashboard .tool-disclosure>summary{padding:4px 0;font-weight:var(--tool-heading-weight);font-size:15px}
+.tool-dashboard .tool-disclosure .tool-search{margin-bottom:0}
+.tool-shell .tool-table thead th,.tool-dashboard .tbl thead th{color:#475772;font-size:12px;font-weight:700}
+.tool-shell .tool-badge{font-weight:600}
+.tool-dashboard #asset-count{color:var(--tool-muted);font-size:13px;font-weight:650}
+.tool-dashboard .tool-filters-simple .chip{min-height:34px;padding:4px 12px}
+.tool-dashboard .tool-filters-simple .chip.on{border-color:#b1c5f1;background:#eaf1ff;color:#153f9d}
+.tool-shell .tool-kiosk #out,.tool-shell .tool-kiosk #return{font-weight:var(--tool-heading-weight)}
+@media(max-width:920px){
+  .tool-shell>.tool-nav,#app.tool-only .tool-nav{padding:8px 10px;gap:3px 5px}
+  .tool-nav a,.tool-nav button{font-size:15px;min-height:38px;padding:8px 10px}
+  .tool-nav .tool-brand{margin:0 4px 0 0}
+}
+@media(max-width:650px){
+  .tool-dashboard .tool-metrics button{padding:10px 12px}
+  .tool-dashboard .tool-metrics strong{font-size:28px}
 }

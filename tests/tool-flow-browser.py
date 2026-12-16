@@ -67,6 +67,15 @@ with sync_playwright() as pw:
       }).observe(document,{subtree:true,childList:true});""")
     page.goto(origin+"/?toolAdmin=1")
     expect(page.get_by_role("heading",name="공구 현황",exact=True)).to_be_visible()
+    hierarchy = page.evaluate("""() => {
+        const style = selector => getComputedStyle(document.querySelector(selector));
+        return ['.tool-nav [data-tool-nav]', '#tool-dashboard-title',
+                '.tool-metrics strong', '#tool-inventory-list-title']
+            .map(selector => [parseFloat(style(selector).fontSize), style(selector).fontWeight]);
+    }""")
+    menu, title, metric, list_title = hierarchy
+    assert menu[1] == title[1] == "700", hierarchy
+    assert list_title[0] < menu[0] < title[0] < metric[0], hierarchy
     expect(page.locator("#asset-count")).to_have_text("2건")
     expect(page.locator(".hdr")).to_be_hidden()
     assert not page.evaluate("window.assetPageRendered")

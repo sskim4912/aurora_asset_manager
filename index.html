@@ -6,7 +6,7 @@
 (function () { var NEW = 'https://aurora-asset-manager.sskim4912.workers.dev/'; if (NEW && location.hostname === 'sskim4912.github.io') location.replace(NEW + location.search + location.hash); })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#312e81">
-<link rel="stylesheet" href="/tool-ui.css?v=5">
+<link rel="stylesheet" href="/tool-ui.css?v=6">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -1394,7 +1394,7 @@ function renderToolDashboard(toolbar) {
     <details id="tool-overview-disclosure" class="tool-disclosure" ${(lsGet(UI.toolFilter==='unreturned'?'aam_tool_unreturned_overview_closed':'aam_tool_overview_closed') ?? (UI.toolFilter==='unreturned'))?'':'open'}
       ontoggle="lsSet(this.dataset.foldKey,!this.open)" data-fold-key="${UI.toolFilter==='unreturned'?'aam_tool_unreturned_overview_closed':'aam_tool_overview_closed'}">
       <summary>공구 현황 요약·검색 <span class="tool-disclosure-state"></span></summary>
-    <div class="tool-metrics">${metrics.map(([label,count,filter])=>`<button class="btn tool-panel" type="button" onclick="setToolFilter('${filter}')">${label}<strong>${count}개</strong></button>`).join('')}</div>
+    <div class="tool-metrics">${metrics.map(([label,count,filter])=>`<button class="btn tool-panel" type="button" data-metric="${filter}" onclick="setToolFilter('${filter}')"><span class="tool-metric-label">${label}</span><strong>${count}<span>개</span></strong></button>`).join('')}</div>
     <section class="tool-panel tool-search">
       <h2>공구 검색</h2>${toolbar}
       <div class="tool-actions"><button class="btn primary" onclick="openRegistration()">신규 공구 등록</button>
