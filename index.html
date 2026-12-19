@@ -6,7 +6,7 @@
 (function () { var NEW = 'https://aurora-asset-manager.sskim4912.workers.dev/'; if (NEW && location.hostname === 'sskim4912.github.io') location.replace(NEW + location.search + location.hash); })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#312e81">
-<link rel="stylesheet" href="/tool-ui.css?v=12">
+<link rel="stylesheet" href="/tool-ui.css?v=13">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -1357,7 +1357,7 @@ function renderAssets() {
     <div class="primary-actions">
       <button class="btn scan-action" onclick="openScanner()" aria-label="QR 스캔 열기" title="스캔 후 사진·위치 저장">${icon('qr',18)}<span>QR 스캔</span></button>
       <button class="btn primary" onclick="openRegistration()" aria-label="${UI.cat==='자재'?'신규 자재 등록':UI.cat==='전체'?'신규 등록':'신규 비품 등록'}" title="기본 정보 입력 · QR 생성">${icon('plus',18)}<span>${UI.cat==='자재'?'신규 자재 등록':UI.cat==='전체'?'신규 등록 ▾':'신규 비품 등록'}</span></button>
-      <button id="tool-management" class="btn" type="button" onclick="openToolManagement()">공구 관리</button>
+      <a id="tool-management" class="btn" href="https://smart-tool-rental-web.sskim4912.workers.dev/">공구 관리</a>
     </div>
     <div class="secondary-actions">
       <div class="paper-seg">${[['list', '목록'], ['map', '지도']].map(([k, l]) => `<button class="${UI.mode === k ? 'on' : ''}" onclick="UI.mode='${k}';render()">${icon(k === 'map' ? 'map' : 'list', 15)} ${l}</button>`).join('')}</div>
@@ -1380,8 +1380,8 @@ function renderToolDashboard(toolbar) {
   ];
   return `<div class="tool-shell tool-dashboard">
   <nav class="tool-nav" aria-label="공구 관리">
-    <a class="tool-brand" href="/?toolAdmin=1">공구 관리 시스템</a>
-    <a href="/?toolAdmin=1" data-tool-nav="all" onclick="return navigateToolSection(event,'all')">공구 현황</a>
+    <a class="tool-brand" href="/?toolAdmin=1&amp;tools=inventory">공구 관리 시스템</a>
+    <a href="/?toolAdmin=1&amp;tools=inventory" data-tool-nav="all" onclick="return navigateToolSection(event,'all')">공구 현황</a>
     <a href="/tool-workers">작업자·NFC 관리</a>
     <a href="/?toolAdmin=1&amp;tools=unreturned" data-tool-nav="unreturned" onclick="return navigateToolSection(event,'unreturned')">미반납 현황</a>
     <a href="/?toolAdmin=1&amp;tools=sms" data-tool-nav="sms" onclick="return navigateToolSection(event,'sms')">문자 발송 기록</a>
@@ -1416,7 +1416,6 @@ function renderToolDashboard(toolbar) {
   </div>
   </div>`;
 }
-function openToolManagement() { location.assign('/?toolAdmin=1'); }
 function enterToolAdmin(toolFilter='all') {
   Object.assign(UI, { cat:'공기구', item:'전체', loc:'전체', filter:'all', toolFilter, q:'', mode:'list' });
   UI.sel.clear();
@@ -1424,8 +1423,7 @@ function enterToolAdmin(toolFilter='all') {
 function setToolSection(section) {
   if(!isToolPage())return;
   const url=new URL(location.href);
-  if(section)url.searchParams.set('tools',section);
-  else url.searchParams.delete('tools');
+  url.searchParams.set('tools',section||'inventory');
   if(url.href!==location.href)history.replaceState(null,'',url);
 }
 function navigateToolSection(event, section) {
@@ -1530,7 +1528,8 @@ function applyAssetFilters() {
 }
 function afterAssets() {
   if (UI.mode === 'map') initMainMap(); else updateAssetList();
-  const section=isToolPage() ? new URLSearchParams(location.search).get('tools')||'all'
+  const routeSection=new URLSearchParams(location.search).get('tools');
+  const section=isToolPage() ? (['unreturned','sms'].includes(routeSection)?routeSection:'all')
     : UI.toolFilter==='unreturned'?'unreturned':'all';
   const title=$('tool-dashboard-title');
   if(title)title.textContent=section==='unreturned'?'미반납 현황':'공구 현황';

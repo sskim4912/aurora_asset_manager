@@ -77,7 +77,7 @@ async function authenticateCard(token) {
       body: JSON.stringify({card:token})
     });
     if (person.role === 'admin') {
-      location.replace('/?toolAdmin=1');
+      location.replace('/?toolAdmin=1&tools=inventory');
       return;
     }
     card = token;

@@ -14,7 +14,7 @@ sms_rows = []
 reminder_groups = []
 asset_data = json.loads((root / "assets.json").read_text())
 asset_data["assets"] = [dict(asset_data["assets"][0], id=t["id"], item=t["name"],
-                             category="공기구", model="", tool={"state":"stored"}) for t in items]
+                             category="공기구", model="", thumb="", photos=[], tool={"state":"stored"}) for t in items]
 
 def route_handler(route):
     req = route.request
@@ -61,7 +61,7 @@ with sync_playwright() as pw:
     navigation_page=ctx.new_page()
     for width,height in ((1536,864),(1250,680),(390,780)):
         navigation_page.set_viewport_size({"width":width,"height":height})
-        navigation_page.goto(origin+"/?toolAdmin=1")
+        navigation_page.goto(origin+"/?toolAdmin=1&tools=inventory")
         reference=None
         for menu,title in (("공구 현황","공구 현황"),("작업자·NFC 관리","작업자 관리"),
                            ("미반납 현황","미반납 현황"),("문자 발송 기록","문자 발송 기록"),
@@ -88,8 +88,23 @@ with sync_playwright() as pw:
             node.nodeType === 1 && node.matches('.asset-actions'))) window.assetPageRendered = true;
         }
       }).observe(document,{subtree:true,childList:true});""")
-    page.goto(origin+"/?toolAdmin=1")
+    def tile_layout():
+        tiles=page.locator("#asset-list .tbl .thumb-btn.add").filter(visible=True)
+        expect(tiles).to_have_count(4)
+        return tiles.evaluate_all("""buttons => buttons.map(button => {
+          const label = button.querySelector('span'), range = new Range();
+          range.selectNodeContents(label);
+          const tile = button.getBoundingClientRect(), text = range.getBoundingClientRect();
+          return { font: getComputedStyle(label).fontSize, width: tile.width, height: tile.height,
+            fits: text.left >= tile.left && text.right <= tile.right
+               && text.top >= tile.top && text.bottom <= tile.bottom };
+        })""")
+    page.goto(origin+"/")
+    expect(page.locator("#tool-management")).to_have_attribute("href","https://smart-tool-rental-web.sskim4912.workers.dev/")
+    inventory_tiles=tile_layout()
+    page.goto(origin+"/?toolAdmin=1&tools=inventory")
     expect(page.get_by_role("heading",name="공구 현황",exact=True)).to_be_visible()
+    expect(page.get_by_role("navigation",name="공구 관리").get_by_role("link",name="공구 현황",exact=True)).to_have_attribute("aria-current","page")
     typography = page.evaluate("""() => [
         '.tool-nav [data-tool-nav]', '#tool-dashboard-title',
         '.tool-metrics strong', '#tool-inventory-list-title'
@@ -99,6 +114,8 @@ with sync_playwright() as pw:
     })""")
     assert [size for size, _ in typography] == ["16px", "14px", "14px", "14px"], typography
     assert all("Malgun Gothic" in family for _, family in typography), typography
+    tool_tiles=tile_layout()
+    assert tool_tiles==inventory_tiles and all(tile["fits"] for tile in tool_tiles), (inventory_tiles,tool_tiles)
     expect(page.locator("#asset-count")).to_have_text("2건")
     expect(page.locator(".hdr")).to_be_hidden()
     assert not page.evaluate("window.assetPageRendered")

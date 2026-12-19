@@ -244,14 +244,21 @@
   .tool-dashboard .tool-metrics strong{font-size:28px}
 }
 
-/* A single text size on the right, including legacy asset controls and dialogs. */
+/* Keep compact asset tiles at their shared component sizes. */
 .tool-shell .tool-workspace,
 .tool-shell .tool-workspace *,
 body:has(#app.tool-only) :is(#drawer,#modal,#scanner),
 body:has(#app.tool-only) :is(#drawer,#modal,#scanner) *{
   font-family:var(--tool-font)!important;
+}
+.tool-shell .tool-workspace,
+.tool-shell .tool-workspace :not(.thumb-btn > span),
+body:has(#app.tool-only) :is(#drawer,#modal,#scanner),
+body:has(#app.tool-only) :is(#drawer,#modal,#scanner) *{
   font-size:var(--tool-label-size)!important;
 }
+.tool-dashboard .tbl th .tool-sort-button{min-height:0;padding:0 2px;line-height:inherit}
+
 .tool-sms-table td[data-label]::before,.tool-disclosure .tool-disclosure-state::after{
   font-size:var(--tool-label-size);
 }

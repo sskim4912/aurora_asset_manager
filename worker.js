@@ -487,6 +487,10 @@ export default {
   scheduled(event, env, ctx) { ctx.waitUntil(scheduledTools(env,event.scheduledTime)); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === '/' && (request.method === 'GET' || request.method === 'HEAD')
+      && url.searchParams.get('toolAdmin') === '1' && !url.searchParams.has('tools') && !url.searchParams.has('id')) {
+      return new Response(null, { status:302, headers:{ Location:'https://smart-tool-rental-web.sskim4912.workers.dev/', 'Cache-Control':'no-store' } });
+    }
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
       if (!['GET', 'HEAD'].includes(request.method) && request.headers.get('Origin') !== url.origin) fail(403, '이 사이트에서 다시 요청해 주세요');

@@ -71,6 +71,14 @@ test('personal card isolation, atomic tool checkout, evidence and partial return
     return call('commit',token,{method:'POST',body});
   };
   try {
+    const legacyEnv={...env,ASSETS:{fetch:()=>new Response('Aurora assets')}};
+    const shortcut=await worker.fetch(new Request('https://aurora.test/?toolAdmin=1'),legacyEnv);
+    assert.equal(shortcut.status,302);
+    assert.equal(shortcut.headers.get('Location'),'https://smart-tool-rental-web.sskim4912.workers.dev/');
+    for(const path of ['/','/?toolAdmin=1&tools=inventory','/?toolAdmin=1&tools=unreturned','/tool-kiosk']) {
+      const response=await worker.fetch(new Request('https://aurora.test'+path),legacyEnv);
+      assert.equal(await response.text(),'Aurora assets');
+    }
     assert.equal((await call('list','unknown')).status,401);
     const issue=crypto.randomUUID();
     assert.equal((await commit(card,'out',issue,'initial',[2])).status,400);

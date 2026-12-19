@@ -4,5 +4,5 @@
   "main": "worker.js",
   "compatibility_date": "2026-11-01",
   "triggers": { "crons": ["*/5 * * * *"] },
-  "assets": { "directory": "./", "binding": "ASSETS" }
+  "assets": { "directory": "./", "binding": "ASSETS", "run_worker_first": ["/"] }
 }
