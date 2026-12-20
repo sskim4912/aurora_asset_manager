@@ -1041,7 +1041,11 @@ function materialLineHTML(l={},i=0){return `<fieldset class="material-line" data
 function materialCalc(el){const group=el.querySelector('[name=lineType]').value==='group';el.querySelector('.material-normal').hidden=group;el.querySelector('.material-group').hidden=!group;el.querySelector('[name=quantity]').required=!group;el.querySelector('[name=quantity]').disabled=group;el.querySelector('.material-mode-toggle').textContent=group?'일반 자재로 변경':'＋ 구성품으로 관리';for(const input of el.querySelectorAll('.material-component input,.material-component select'))input.disabled=!group;if(!group)for(const session of DRAWER?.photoSessions?.values()||[])if(session.element!==el&&el.contains(session.element))stopNewAssetGPS(session);updateMaterialGPSControls();}
 function materialPartHTML(p={}){return `<div class="material-component" data-photo-key="${crypto.randomUUID()}">${materialInput('구성품명','partName',p.name,'text',true)}${materialInput('규격 (없으면 해당 없음)','partSpec',p.spec,'text',true)}${materialSelect('단위','partUnit',materialUnits(),p.unit||'EA')}${materialInput('실제 총수량','partPer',p.quantity||'','number',true)}<div class="material-part-media" style="grid-column:1/-1">${materialPhotoHTML()}</div>${materialPositionFields(true)}<button class="link" type="button" onclick="removeMaterialPart(this)">삭제</button></div>`;}
 function materialDocFields(f){if(!f)return;const exception=f.querySelector('[name=docMissing]')?.checked;if(exception!=null){f.querySelector('.material-doc-exception').hidden=!exception;f.elements.docReason.required=exception;f.elements.po.required=!exception;f.elements.pl.required=!exception;return;}const complete=f.elements.docState?.value==='complete';for(const [name,required] of [['po',complete],['pl',complete],['docReason',!complete]]){const input=f.elements[name];if(input)input.required=required;}}
-function openRegistration(){if(UI.cat!=='전체')return openForm();openModal(`<div class="m-head"><h2>신규 등록</h2><button class="icon-btn" onclick="closeModal()">×</button></div><div class="m-body material-actions"><button class="btn primary" onclick="closeModal();openForm()">비품·공기구 등록</button><button class="btn primary" onclick="closeModal();openMaterialForm()">자재 등록</button></div>`);}
+function openRegistration() {
+  if (UI.cat!=='전체' && UI.cat!=='자재') return openForm();
+  openModal(`<div class="m-head"><h2>신규 등록</h2><button class="icon-btn" onclick="closeModal()" aria-label="닫기">×</button></div>
+    <div class="m-body material-actions"><button class="btn primary" onclick="closeModal();openForm(null,true)">비품 등록</button></div>`);
+}
 function openMaterialForm(templateId){if(DRAWER?.saving)return;stopNewAssetGPS(DRAWER);const a=getAsset(templateId),c=a?.material.common||{};DRAWER={mode:'materialForm',registrationId:crypto.randomUUID(),draft:{lat:'',lng:'',location:a?.location||''},template:a||null,common:{po:c.po||'',vendor:c.vendor||''},saving:false,uploads:new Map()};renderDrawer();materialDocFields($('material-create-form'));syncMaterialForm();}
 function materialFormHTML(){const s=DRAWER,t=s.template,l=t?{item:t.item,model:t.model,unit:t.material.parts[0].unit,parts:t.material.parts.length>1?t.material.parts.map(p=>({name:p.name,spec:p.spec,unit:p.unit,quantity:''})):[]}:{};return `<div class="p-head material-intake-head"><h2>입고 등록</h2><button class="icon-btn" onclick="closeDrawer()">×</button></div><div class="p-body"><form id="material-create-form" onchange="materialDocFields(this);for(const el of this.querySelectorAll('.material-line'))materialCalc(el);updateMaterialGPSControls()" onsubmit="event.preventDefault();submitMaterialCreate()"><div id="material-first-photo"></div><div class="material-grid">${materialInput('업체명','vendor',s.common.vendor,'text',true)}<div class="material-common-location">${materialLocationField('입고 위치','commonLocation',s.draft.location,true)}${materialGPSControls(true)}</div>${materialInput('PO No.','po',s.common.po,'text',true)}${materialInput('PL No.','pl','','text',true)}${materialInput('입고일','arrivedAt',todayStr(),'date',true)}${materialInput('실제 입고자','receivedBy',lsGet('aam_material_receiver')||'','text',true)}</div><label class="material-check"><input type="checkbox" name="docMissing">PO·PL 미수령 또는 해당 없음</label><div class="material-doc-exception" hidden>${materialInput('서류 미수령·예외 사유','docReason','')}</div><div class="material-field"><span>실물 확인</span><input type="hidden" name="verification" value="verified"><div class="seg" style="margin:0"><button type="button" class="on" style="--c:#17663a;--cb:#e7f5eb" data-verification="verified" aria-pressed="true" onclick="materialSetVerification(this,'verified')">실물 확인</button><button type="button" style="--c:#a15b00;--cb:#fff3dc" data-verification="unverified" aria-pressed="false" onclick="materialSetVerification(this,'unverified')">미개봉·서류 기준</button></div></div><div id="material-lines">${materialLineHTML(l,0)}</div><button class="btn" type="button" onclick="addMaterialLine()">＋ 같은 입고 건에 자재 추가</button><details class="more"><summary>PL 증빙·발주일 (선택)</summary><label class="material-field">PL 사진<input type="file" name="plPhoto" accept="image/*"></label>${materialInput('발주일','orderDate','','date')}</details><input type="hidden" name="operator" value="${esc(s.operator||lsGet('aam_material_operator')||'')}"><p class="material-error" id="material-form-error" role="alert"></p></form></div><div class="p-foot"><button class="btn" onclick="closeDrawer()">취소</button><button class="btn primary" id="f-save" onclick="document.getElementById('material-create-form').requestSubmit()">입고 내용 확인</button></div>`;}
 async function materialUpload(file,opId,name){if(!file)return null;const img=new Image(),url=URL.createObjectURL(file);try{img.src=url;await img.decode();const shot=makePhoto(img,{id:'MAT',item:name});shot.path=`photos/material/${opId}/${name}_${crypto.randomUUID()}.jpg`;await Store.putFile(shot.path,shot.full.split(',')[1]);return {path:shot.path,at:shot.at};}finally{URL.revokeObjectURL(url);}}
@@ -1346,7 +1350,7 @@ function renderAssets() {
   const toolbar = `
   <div class="toolbar">
     <div class="search-row"><label class="search">${icon('search', 16)}<input id="q" placeholder="${UI.cat==='자재'?'품명·규격·관리번호·PO·PL 검색':'품목·위치·관리번호 검색'}" aria-label="자산 검색" value="${esc(UI.q)}" oninput="UI.q=this.value;refreshList()"></label><button class="btn mobile-only filter-toggle" onclick="openAssetFilters()" aria-label="필터 및 정렬">${icon('settings',16)} <span class="map-filter-text">필터</span></button>${UI.mode==='map'?'<button class="btn mobile-map-only" type="button" onclick="UI.mode=&quot;list&quot;;render()">목록</button>':''}</div>
-    <div class="quick-filters">${isToolPage()?'':sel('cat', '분류 전체', CATEGORIES)}${items.length ? sel('item', '품목 전체', items) : ''}${sel('loc', '위치 전체', DOC.locations)}</div>
+    <div class="quick-filters">${isToolPage()?'':sel('cat', '분류 전체', CATEGORIES.filter(category=>category!=='공기구'))}${items.length ? sel('item', '품목 전체', items) : ''}${sel('loc', '위치 전체', DOC.locations)}</div>
   </div>
 `;
   if(isToolPage() || (UI.cat==='공기구' && UI.mode==='list')) return renderToolDashboard(toolbar);
@@ -1356,8 +1360,8 @@ function renderAssets() {
   <div class="asset-actions">
     <div class="primary-actions">
       <button class="btn scan-action" onclick="openScanner()" aria-label="QR 스캔 열기" title="스캔 후 사진·위치 저장">${icon('qr',18)}<span>QR 스캔</span></button>
-      <button class="btn primary" onclick="openRegistration()" aria-label="${UI.cat==='자재'?'신규 자재 등록':UI.cat==='전체'?'신규 등록':'신규 비품 등록'}" title="기본 정보 입력 · QR 생성">${icon('plus',18)}<span>${UI.cat==='자재'?'신규 자재 등록':UI.cat==='전체'?'신규 등록 ▾':'신규 비품 등록'}</span></button>
-      <a id="tool-management" class="btn" href="https://smart-tool-rental-web.sskim4912.workers.dev/">공구 관리</a>
+      <button class="btn primary" onclick="openRegistration()" aria-label="${['전체','자재'].includes(UI.cat)?'신규 등록':'신규 비품 등록'}" title="기본 정보 입력 · QR 생성">${icon('plus',18)}<span>${['전체','자재'].includes(UI.cat)?'신규 등록 ▾':'신규 비품 등록'}</span></button>
+      <button id="material-registration" class="btn" type="button" onclick="openMaterialForm()">자재 등록</button>
     </div>
     <div class="secondary-actions">
       <div class="paper-seg">${[['list', '목록'], ['map', '지도']].map(([k, l]) => `<button class="${UI.mode === k ? 'on' : ''}" onclick="UI.mode='${k}';render()">${icon(k === 'map' ? 'map' : 'list', 15)} ${l}</button>`).join('')}</div>
@@ -1510,7 +1514,7 @@ function assetFilterItems() {
 function openAssetFilters() {
   const options = (values, selected) => values.map(([v, text]) => `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(text)}</option>`).join('');
   openModal(`<div class="m-head"><h2>필터·정렬</h2><button class="icon-btn" onclick="closeModal()" aria-label="닫기">×</button></div><div class="m-body filter-fields">
-    <label>분류<select class="inp" id="filter-category" onchange="assetFilterItems()">${options([['전체','분류 전체'], ...CATEGORIES.map(x=>[x,categoryLabel(x)])], UI.cat)}</select></label>
+    <label>분류<select class="inp" id="filter-category" onchange="assetFilterItems()">${options([['전체','분류 전체'], ...CATEGORIES.filter(x=>x!=='공기구'||isToolPage()).map(x=>[x,categoryLabel(x)])], UI.cat)}</select></label>
     <label>품목<select class="inp" id="filter-item"></select></label>
     <label>위치<select class="inp" id="filter-location">${options([['전체','위치 전체'], ...DOC.locations.map(x=>[x,x])], UI.loc)}</select></label>
     <label>정렬<select class="inp" id="filter-sort">${options(SORTS, UI.sort.k)}</select></label>
@@ -3199,8 +3203,8 @@ async function saveNewAssetWithPhoto(session,fields) {
   }catch(error){session.saving=false;if($('f-save')){$('f-save').disabled=false;$('f-save').textContent='등록하기';}formError('저장하지 못했어요 · '+error.message+(session.image?' · 사진은 유지됩니다':''));}
 }
 
-function openForm(id) {
-  if(isMaterial(getAsset(id))||(!id&&UI.cat==='자재'))return openMaterialForm(id);
+function openForm(id,assetOnly=false) {
+  if(isMaterial(getAsset(id))||(!id&&!assetOnly&&UI.cat==='자재'))return openMaterialForm(id);
   stopNewAssetGPS(DRAWER);
   const a = id ? getAsset(id) : null;
   const lastLoc = (lsGet('aam_recent_loc') || [])[0] || '';
